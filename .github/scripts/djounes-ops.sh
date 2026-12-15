@@ -364,6 +364,7 @@ case "$ACTION" in
     ( cd "$APPDIR/.." && php -d display_errors=1 -d error_reporting=E_ALL -r '
         $_SERVER["REQUEST_URI"]="/"; $_SERVER["REQUEST_METHOD"]="GET";
         $_SERVER["HTTP_HOST"]="djounes.com"; $_SERVER["HTTPS"]="on";
+        $_SERVER["REMOTE_ADDR"]="127.0.0.1"; $_SERVER["HTTP_USER_AGENT"]="Mozilla/5.0 diag";
         $_SERVER["SCRIPT_NAME"]="/index.php"; $_SERVER["SCRIPT_FILENAME"]=getcwd()."/index.php";
         try {
           require "core/vendor/autoload.php";
@@ -379,6 +380,28 @@ case "$ACTION" in
         } catch (Throwable $e) {
           echo "EXCEPTION ", get_class($e), " : ", $e->getMessage(), "\n  à ", $e->getFile(), ":", $e->getLine(), "\n";
         }' 2>&1 | head -30 | cut -c1-600 | redact )
+    egrp
+
+    grp "Réponse vue du web (en-têtes) et journaux du serveur web"
+    curl -sS -m 25 -D - -o /tmp/dj-body.$$ "https://$DOM/" 2>&1 | head -15
+    echo "-- corps (500 premiers octets) --"; head -c 500 /tmp/dj-body.$$ 2>/dev/null | redact; echo; rm -f /tmp/dj-body.$$
+    echo "-- date actuelle serveur : $(date '+%F %T') --"
+    ls -la "$D/logs" 2>&1 | tail -8
+    for f in "$D/logs/error.log" "$D/logs/"*error*; do
+      [ -f "$f" ] || continue
+      echo "== $f (20 dernières lignes) =="; tail -20 "$f" | cut -c1-500 | redact
+      break
+    done
+    egrp
+
+    grp "Code autour des lignes qui plantent"
+    echo "== helpers.php 685-712 =="; sed -n '685,712p' "$APPDIR/app/Http/Helpers/helpers.php" | cat -n
+    echo "== ProductController.php 395-412 =="; sed -n '395,412p' "$APPDIR/app/Http/Controllers/ProductController.php" | cat -n
+    echo "-- dernière trace complète (helpers.php:701), appelants --"
+    L=$(ls -1t "$APPDIR"/storage/logs/*.log 2>/dev/null | head -1)
+    awk '/helpers.php:701/{n=NR} END{print n}' "$L" | while read -r n; do
+      [ -n "$n" ] && sed -n "$((n+1)),$((n+12))p" "$L" | cut -c1-300 | redact
+    done
     egrp
 
     grp "Causes fréquentes"
