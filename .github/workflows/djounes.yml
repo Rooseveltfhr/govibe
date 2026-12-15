@@ -28,6 +28,7 @@ on:
           - scan_erreurs
           - php_web_83
           - corriger_erreurs
+          - banniere_scrub
           - scan_banner
           - scan_accueil
           - scan_collection
@@ -82,7 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$IN_ACTION" in
-            inventaire|diag_500|scan_erreurs|php_web_83|corriger_erreurs|scan_banner|scan_accueil|scan_collection|scan_fiche|scan_modeles|diag_catalogue|scan_marque|scan_admin|admin_marque|schema_catalogue|demarrage_marque|contenu_marque|catalogue_variantes|bannieres_marque|fiche_marque|vider_cache|securiser_install|mettre_en_pause|reprendre_site) ;;
+            inventaire|diag_500|scan_erreurs|php_web_83|corriger_erreurs|banniere_scrub|scan_banner|scan_accueil|scan_collection|scan_fiche|scan_modeles|diag_catalogue|scan_marque|scan_admin|admin_marque|schema_catalogue|demarrage_marque|contenu_marque|catalogue_variantes|bannieres_marque|fiche_marque|vider_cache|securiser_install|mettre_en_pause|reprendre_site) ;;
             *) echo "::error::action invalide"; exit 1;;
           esac
           # Domaine : lettres/chiffres/point/tiret uniquement.
@@ -258,6 +259,14 @@ jobs:
           ssh -i ~/.ssh/id_djounes -p "$DJ_PORT" -o StrictHostKeyChecking=accept-new \
             -o ConnectTimeout=25 "$DJ_USER@$DJ_HOST" \
             "DOMAIN='${{ inputs.domain || 'djounes.com' }}' bash -s" < .github/scripts/djounes-bannieres.sh
+
+      - name: Bannière scrubs vers l'ensemble publié
+        if: ${{ inputs.action == 'banniere_scrub' }}
+        run: |
+          set -uo pipefail
+          ssh -i ~/.ssh/id_djounes -p "$DJ_PORT" -o StrictHostKeyChecking=accept-new \
+            -o ConnectTimeout=25 "$DJ_USER@$DJ_HOST" \
+            "DOMAIN='${{ inputs.domain || 'djounes.com' }}' bash -s" < .github/scripts/djounes-banniere-scrub.sh
 
       - name: Corriger les erreurs relevées
         if: ${{ inputs.action == 'corriger_erreurs' }}
