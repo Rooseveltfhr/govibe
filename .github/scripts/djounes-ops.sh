@@ -345,6 +345,44 @@ case "$ACTION" in
       "$APPDIR/resources/views/templates/basic/product_details.blade.php" 2>/dev/null | head -25
     egrp
     ;;
+  scan_produit)
+    # Lecture seule : pourquoi un produit reste dépublié après « Publier ».
+    grp "Produit #9 en base"
+    cd "$APPDIR" && php <<'PHP' 2>&1 | head -60
+<?php
+require __DIR__.'/vendor/autoload.php';
+$app = require_once __DIR__.'/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use App\Models\Product;
+$p = Product::withTrashed()->find(9) ?? Product::find(9);
+if (!$p) { echo "produit #9 introuvable\n"; exit; }
+foreach ($p->getAttributes() as $k => $v) {
+  if (in_array($k, ['description','extra_descriptions','specification','meta_description','summary'])) $v = is_null($v) ? 'NULL' : '['.strlen((string)$v).' car.]';
+  echo str_pad($k, 26), (is_null($v) ? 'NULL' : mb_substr((string)$v, 0, 120)), "\n";
+}
+echo "variantes : ", $p->productVariants()->count(), " (publiées : ", $p->productVariants()->where('is_published',1)->count(), ")\n";
+echo "images galerie : ", method_exists($p,'galleryImages') ? $p->galleryImages()->count() : '?', "\n";
+echo "catégories : ", $p->categories()->count(), "\n";
+PHP
+    cd - >/dev/null
+    egrp
+
+    grp "Ce que l'admin exige pour publier"
+    AC="$APPDIR/app/Http/Controllers/Admin/ProductController.php"
+    grep -nE "is_published|published|function (store|update|status|publish|changeStatus)" "$AC" 2>/dev/null | head -30
+    echo "-- routes admin liées --"
+    grep -nE "publish|status" "$APPDIR/routes/admin.php" 2>/dev/null | grep -i product | head -10
+    echo "-- règles de validation à la publication --"
+    grep -nE "required_if|is_published|'required" "$AC" 2>/dev/null | head -30
+    egrp
+
+    grp "Erreurs Laravel d'aujourd'hui"
+    L="$APPDIR/storage/logs/laravel.log"
+    grep -nE "^\[$(date +%F)" "$L" 2>/dev/null | tail -10 | cut -c1-400 | redact
+    echo "-- requêtes admin produit d'aujourd'hui (journal web) --"
+    grep -hE "admin/product" "$D/logs/"*.log 2>/dev/null | tail -15 | awk '{print $4, $6, $7, $9}'
+    egrp
+    ;;
   scan_erreurs)
     # Lecture seule : toutes les erreurs encore présentes, regroupées par type,
     # et les liens internes qui mènent nulle part.
