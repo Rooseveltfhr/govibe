@@ -32,6 +32,10 @@
   sonde (web = 8.3.37, accueil = 200). Sauvegarde : `~/djounes-backups/htaccess-*`.
 - **Réglage durable à faire** : DirectAdmin → Domain Setup → djounes.com → PHP 8.3, et
   demander à l'hébergeur pourquoi le domaine est repassé en 5.6.
+- **Erreurs corrigées le même jour** (action `corriger_erreurs`) : 177 crashs `sort(null)`
+  sur les appels AJAX de variantes sans options → réponse 422 propre (le stock lit le
+  paramètre `variant`, les images `attribute_values`) ; bannière #42 vers un produit
+  dépublié → `/products`. Vérifié : un vrai choix de variante répond toujours 200.
 - **Diagnostic réutilisable** : action `diag_500` (lecture seule + sonde PHP éphémère).
 
 Deux pièges déjà payés, à ne pas redécouvrir :
