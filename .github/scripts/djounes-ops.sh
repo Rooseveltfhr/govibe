@@ -394,6 +394,39 @@ case "$ACTION" in
     done
     egrp
 
+    grp "Sonde PHP côté web (fichier temporaire, supprimé aussitôt)"
+    # Seule écriture de cette action : un fichier au nom aléatoire, qui charge
+    # l'application avec display_errors pour afficher l'erreur fatale que le
+    # serveur web cache, puis qui est supprimé dans la même seconde.
+    TOK="djdiag-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    PF="$DOCROOT/$TOK.php"
+    cat > "$PF" <<'PHPPROBE'
+<?php
+header('Content-Type: text/plain');
+echo "sapi=", PHP_SAPI, " version=", PHP_VERSION, "\n";
+$need = ['pdo_mysql','mbstring','openssl','tokenizer','xml','ctype','json','bcmath','fileinfo','gd','curl','intl','zip','dom','session','filter'];
+$miss = array_values(array_filter($need, function ($x) { return !extension_loaded($x); }));
+echo "extensions manquantes=", $miss ? implode(',', $miss) : 'aucune', "\n";
+echo "memory_limit=", ini_get('memory_limit'), " open_basedir=", ini_get('open_basedir') ?: '-', "\n";
+if (isset($_GET['boot'])) {
+  ini_set('display_errors', '1'); error_reporting(E_ALL);
+  register_shutdown_function(function () { $e = error_get_last(); if ($e) echo "\nFATAL: ", $e['message'], " @ ", $e['file'], ":", $e['line'], "\n"; });
+  echo "--- démarrage de l'application ---\n";
+  $_SERVER['REQUEST_URI'] = '/'; $_SERVER['SCRIPT_NAME'] = '/index.php';
+  try { require __DIR__ . '/index.php'; } catch (Throwable $t) { echo "\nEXCEPTION ", get_class($t), ": ", $t->getMessage(), " @ ", $t->getFile(), ":", $t->getLine(), "\n"; }
+}
+PHPPROBE
+    chmod 644 "$PF"
+    echo "-- PHP du web --"
+    curl -sS -m 25 -w '\n[HTTP %{http_code}]\n' "https://$DOM/$TOK.php" 2>&1 | head -12 | redact
+    echo "-- l'application démarrée par ce PHP (erreurs affichées) --"
+    curl -sS -m 25 -w '\n[HTTP %{http_code}]\n' "https://$DOM/$TOK.php?boot=1" 2>&1 \
+      | sed 's/<[^>]*>//g' | grep -vE '^\s*$' | grep -iE 'sapi|version|manquantes|FATAL|EXCEPTION|error|warning|démarrage|HTTP ' | head -20 | cut -c1-500 | redact
+    rm -f "$PF"; [ -f "$PF" ] && echo "::warning::sonde non supprimée : $PF" || echo "(sonde supprimée)"
+    echo "-- un fichier statique, pour comparaison --"
+    curl -sS -o /dev/null -m 15 -w '%{http_code}\n' "https://$DOM/assets/templates/basic/css/custom.css"
+    egrp
+
     grp "Journaux LiteSpeed archivés : quand la panne a commencé"
     T=$(mktemp -d)
     for a in "$D/logs/Dec-2026.tar.gz" "$D/logs/Dec-2026.tar.gz.4"; do
