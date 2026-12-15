@@ -345,6 +345,61 @@ case "$ACTION" in
       "$APPDIR/resources/views/templates/basic/product_details.blade.php" 2>/dev/null | head -25
     egrp
     ;;
+  diag_500)
+    # Lecture seule. Le site répond 500 en ~20 ms : l'application tombe au
+    # démarrage. On lit l'erreur réelle là où Laravel l'écrit, sans rien changer.
+    grp "Dernières erreurs Laravel (storage/logs)"
+    ls -la "$APPDIR/storage/logs" 2>&1 | tail -8
+    L=$(ls -1t "$APPDIR"/storage/logs/*.log 2>/dev/null | head -1)
+    if [ -n "$L" ]; then
+      echo "== $L =="
+      # Uniquement les lignes d'en-tête d'erreur (pas les traces complètes).
+      grep -nE '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}' "$L" | tail -15 | cut -c1-600 | redact
+    else
+      echo "(aucun fichier de log)"
+    fi
+    egrp
+
+    grp "Rejouer une requête en CLI (erreur réelle, sans APP_DEBUG)"
+    ( cd "$APPDIR/.." && php -d display_errors=1 -d error_reporting=E_ALL -r '
+        $_SERVER["REQUEST_URI"]="/"; $_SERVER["REQUEST_METHOD"]="GET";
+        $_SERVER["HTTP_HOST"]="djounes.com"; $_SERVER["HTTPS"]="on";
+        $_SERVER["SCRIPT_NAME"]="/index.php"; $_SERVER["SCRIPT_FILENAME"]=getcwd()."/index.php";
+        try {
+          require "core/vendor/autoload.php";
+          $app = require "core/bootstrap/app.php";
+          $k = $app->make(Illuminate\Contracts\Http\Kernel::class);
+          $r = $k->handle(Illuminate\Http\Request::capture());
+          echo "statut : ", $r->getStatusCode(), "\n";
+          if ($r->getStatusCode() >= 500 && isset($r->exception) && $r->exception) {
+            $e = $r->exception;
+            echo get_class($e), " : ", $e->getMessage(), "\n  à ", $e->getFile(), ":", $e->getLine(), "\n";
+            $p = $e->getPrevious(); if ($p) echo "  cause : ", get_class($p), " : ", $p->getMessage(), "\n";
+          }
+        } catch (Throwable $e) {
+          echo "EXCEPTION ", get_class($e), " : ", $e->getMessage(), "\n  à ", $e->getFile(), ":", $e->getLine(), "\n";
+        }' 2>&1 | head -30 | cut -c1-600 | redact )
+    egrp
+
+    grp "Causes fréquentes"
+    echo "-- droits d'écriture storage / bootstrap/cache --"
+    for d in storage storage/framework storage/framework/views storage/framework/cache \
+             storage/framework/sessions storage/logs bootstrap/cache; do
+      if [ -w "$APPDIR/$d" ]; then echo "ok        $d"; else echo "NON ÉCRIT $d"; fi
+    done
+    echo "-- caches compilés présents --"
+    ls -la "$APPDIR/bootstrap/cache" 2>&1 | tail -8
+    echo "-- extensions PHP requises --"
+    for x in pdo_mysql mbstring openssl tokenizer xml ctype json bcmath fileinfo gd curl intl zip; do
+      php -m 2>/dev/null | grep -qi "^$x$" && echo "ok  $x" || echo "MANQUE $x"
+    done
+    echo "-- PHP du web vs CLI --"
+    grep -iE "AddHandler|SetHandler|php" "$DOCROOT/.htaccess" 2>/dev/null | head -5 || true
+    php -v | head -1
+    echo "-- espace / quota --"
+    df -h "$HOME" 2>/dev/null | tail -1
+    egrp
+    ;;
   scan_fiche)
     # Avant de redessiner la fiche produit, on lit exactement ce qu'il y a :
     # le gabarit entier, ce que le contrôleur lui passe, où le thème charge son
