@@ -67,13 +67,24 @@ $ok = remplace($H,
   "function prepareAttributeValues(\$attributeValues) {\n    \$attributeValues = is_array(\$attributeValues) ? \$attributeValues : []; // DJOUNES: entrée absente → []\n    sort(\$attributeValues);",
   'helpers.php prepareAttributeValues') && $ok;
 
+// Correctif du correctif : la garde du stock lisait attribute_values alors
+// que geStockByVariant reçoit le paramètre « variant » — elle refusait aussi
+// les vrais clients. On la réaligne si elle est déjà en place.
+$s = file_get_contents($C);
+$faux = "if (!is_array(\$request->attribute_values) || !count(\$request->attribute_values)) {\n            return response()->json(['status' => 'error', 'message' => ['error' => ['Please select the product options']]], 422);\n        }\n        \$product         = Product::where('slug', \$slug)->first();";
+if (substr_count($s, $faux) === 1) {
+    $bon = "if (!is_array(\$request->variant) || !count(\$request->variant)) {\n            return response()->json(['status' => 'error', 'message' => ['error' => ['Please select the product options']]], 422);\n        }\n        \$product         = Product::where('slug', \$slug)->firstOrFail(); // DJOUNES: 404 au lieu d'un null";
+    file_put_contents($C, str_replace($faux, $bon, $s));
+    echo "  geStockByVariant : garde réalignée sur « variant »\n";
+}
+
 // Stock par variante : sans options choisies, réponse 422 propre.
 $s = file_get_contents($C);
 if (strpos($s, 'DJOUNES: options manquantes (stock)') !== false) {
     echo "  geStockByVariant : déjà appliqué\n";
 } elseif (preg_match('/(public function geStockByVariant\([^)]*\)\s*\{)/', $s, $m) && substr_count($s, $m[1]) === 1) {
     $garde = $m[1] . "\n        // DJOUNES: options manquantes (stock) — 422 au lieu d'un crash sort(null)\n"
-           . "        if (!is_array(\$request->attribute_values) || !count(\$request->attribute_values)) {\n"
+           . "        if (!is_array(\$request->variant) || !count(\$request->variant)) {\n"
            . "            return response()->json(['status' => 'error', 'message' => ['error' => ['Please select the product options']]], 422);\n"
            . "        }";
     file_put_contents($C, str_replace($m[1], $garde, $s));
@@ -138,6 +149,20 @@ IMG=$(cd "$APP" && php -r 'require "vendor/autoload.php"; $a=require "bootstrap/
 if [ -n "$IMG" ]; then
   I=$(curl -sS -o /dev/null -m 25 -w '%{http_code}' -H 'X-Requested-With: XMLHttpRequest' "$IMG" 2>/dev/null)
   echo "variant-image sans options → $I"; [ "$I" = "500" ] && OK=0
+fi
+# Et surtout : un vrai choix de variante doit toujours fonctionner.
+REAL=$(cd "$APP" && php -r '
+  require "vendor/autoload.php"; $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+  $v = App\Models\ProductVariant::whereHas("product", function($q){ $q->where("is_published",1); })->where("is_published",1)->first();
+  if (!$v) exit;
+  $ids = is_array($v->attribute_values) ? $v->attribute_values : json_decode($v->attribute_values, true);
+  echo $v->product->slug, "|", http_build_query(["variant"=>$ids]);' 2>/dev/null)
+if [ -n "$REAL" ]; then
+  SL=${REAL%%|*}; QS=${REAL#*|}
+  RB=$(curl -sS -m 25 -w '\n%{http_code}' -H 'X-Requested-With: XMLHttpRequest' "https://$DOM/product/$SL/stock-by-variant?$QS" 2>/dev/null)
+  RC=$(printf '%s' "$RB" | tail -1)
+  echo "stock-by-variant avec un vrai choix ($SL) → $RC : $(printf '%s' "$RB" | head -1 | cut -c1-160)"
+  [ "$RC" = "200" ] || OK=0
 fi
 if [ "$OK" != "1" ]; then
   echo "::error::vérification échouée — restauration complète."; restaurer; rm -f "$CNF"; exit 1
