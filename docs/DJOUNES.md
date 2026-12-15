@@ -20,6 +20,20 @@
 | Fiche produit à la charte, **en CSS seulement** (`custom.css`) | ✅ en ligne |
 | Stripe + PayPal, SMTP, adresse/téléphone/e-mail du bureau US, Terms of Service, GA/Meta Pixel | ⏳ **action du fondateur** |
 
+### Incident du 10 décembre 2026 — site en 500 (résolu le 15 décembre)
+
+- **Symptôme** : toutes les pages en HTTP 500, corps vide, ~20 ms ; journal Laravel muet.
+- **Cause** : LiteSpeed servait le domaine en **PHP 5.6.40** (Laravel 11 exige ≥ 8.2) —
+  erreur d'analyse dans `public_html/index.php`, ligne 17, avant Laravel. Le CLI et le
+  sélecteur CloudLinux étaient pourtant en 8.3 : le changement est venu de l'hébergeur
+  (premier 500 le 10/12 à 00:23).
+- **Correctif** : action `php_web_83` — bloc délimité en tête de `.htaccess`
+  (`<IfModule Litespeed> AddHandler application/x-lsphp83 .php </IfModule>`), vérifié par
+  sonde (web = 8.3.37, accueil = 200). Sauvegarde : `~/djounes-backups/htaccess-*`.
+- **Réglage durable à faire** : DirectAdmin → Domain Setup → djounes.com → PHP 8.3, et
+  demander à l'hébergeur pourquoi le domaine est repassé en 5.6.
+- **Diagnostic réutilisable** : action `diag_500` (lecture seule + sonde PHP éphémère).
+
 Deux pièges déjà payés, à ne pas redécouvrir :
 
 - **Bannières** : les diapositives du thème mesurent **1284×345**. Un visuel dessiné
