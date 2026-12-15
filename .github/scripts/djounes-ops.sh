@@ -394,6 +394,37 @@ case "$ACTION" in
     done
     egrp
 
+    grp "Journaux LiteSpeed archivés : quand la panne a commencé"
+    T=$(mktemp -d)
+    for a in "$D/logs/Dec-2026.tar.gz" "$D/logs/Dec-2026.tar.gz.4"; do
+      [ -f "$a" ] || continue
+      mkdir -p "$T/x"; tar xzf "$a" -C "$T/x" 2>/dev/null
+    done
+    tar xzf "$(ls -1t "$D"/logs/*.tar.gz* 2>/dev/null | tail -1)" -C "$T/x" 2>/dev/null || true
+    ls -la "$T/x" 2>/dev/null | head
+    for f in "$T"/x/*; do
+      [ -f "$f" ] || continue
+      echo "== $(basename "$f") : $(wc -l < "$f") lignes =="
+      case "$f" in
+        *error*) tail -25 "$f" | cut -c1-400 | redact ;;
+        *)
+          echo "-- codes HTTP par jour (pages, pas les assets) --"
+          awk '$7 !~ /\.(css|js|png|jpg|jpeg|svg|webp|ico|woff2?|ttf)/ {split($4,d,":"); print substr(d[1],2), $9}' "$f" \
+            | sort | uniq -c | awk '{print $2, $3, $1}' | tail -40
+          echo "-- dernières requêtes 200 --"; awk '$9==200' "$f" | tail -3 | cut -c1-250
+          echo "-- premières requêtes 500 --"; awk '$9==500' "$f" | head -3 | cut -c1-250 ;;
+      esac
+    done
+    rm -rf "$T"
+    egrp
+
+    grp "PHP utilisé par le web"
+    ls -d /opt/alt/php* /usr/local/php* /usr/local/lsws/lsphp* 2>/dev/null | head -20
+    cat "$HOME/.cl.selector/defaults.cfg" 2>/dev/null | head; ls -la "$HOME/.cl.selector" 2>/dev/null | head -5
+    grep -rHiE "php" "$DOCROOT/.user.ini" "$DOCROOT/php.ini" "$APPDIR/../.user.ini" 2>/dev/null | head
+    echo "-- .htaccess du docroot --"; cat "$DOCROOT/.htaccess" 2>/dev/null | redact
+    egrp
+
     grp "Code autour des lignes qui plantent"
     echo "== helpers.php 685-712 =="; sed -n '685,712p' "$APPDIR/app/Http/Helpers/helpers.php" | cat -n
     echo "== ProductController.php 395-412 =="; sed -n '395,412p' "$APPDIR/app/Http/Controllers/ProductController.php" | cat -n
