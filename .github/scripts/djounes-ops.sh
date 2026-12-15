@@ -345,6 +345,66 @@ case "$ACTION" in
       "$APPDIR/resources/views/templates/basic/product_details.blade.php" 2>/dev/null | head -25
     egrp
     ;;
+  scan_erreurs)
+    # Lecture seule : toutes les erreurs encore présentes, regroupées par type,
+    # et les liens internes qui mènent nulle part.
+    grp "Erreurs Laravel distinctes (90 derniers jours), par fréquence"
+    L="$APPDIR/storage/logs/laravel.log"
+    grep -E '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}' "$L" 2>/dev/null \
+      | sed -E 's/^\[([0-9-]+) [^]]*\] [a-z]+\.([A-Z]+): /\1 \2 /' \
+      | awk '{d=$1; $1=""; print d"\t"$0}' \
+      | sed -E 's/\{"(exception|userId)".*(at [^ ]+:[0-9]+)\)?.*/ \2/' \
+      | sed -E 's/[0-9a-f]{8,}/#/g; s/"[^"]{40,}"/"…"/g' \
+      | awk -F'\t' '{k=$2; n[k]++; last[k]=$1} END{for(k in n) print n[k]"\t"last[k]"\t"k}' \
+      | sort -rn | head -25 | cut -c1-400 | redact
+    egrp
+
+    grp "Pile d'appel de chaque erreur distincte (dernière occurrence)"
+    for pat in $(grep -oE 'at /[^ ]+/(app|resources)/[^ ]+:[0-9]+' "$L" 2>/dev/null | sort | uniq -c | sort -rn | head -6 | awk '{print $3}'); do
+      echo "== $pat =="
+      n=$(grep -n -F "$pat" "$L" | tail -1 | cut -d: -f1)
+      [ -n "$n" ] && sed -n "${n}p" "$L" | cut -c1-300 | redact
+      [ -n "$n" ] && sed -n "$((n+1)),$((n+8))p" "$L" | grep -E 'app/|resources/' | cut -c1-220 | sed "s|$APPDIR/||"
+    done
+    egrp
+
+    grp "Produits publiés (slug) et liens des bannières / menus"
+    cd "$APPDIR" && php <<'PHP' 2>&1 | head -80
+<?php
+require __DIR__.'/vendor/autoload.php';
+$app = require_once __DIR__.'/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use App\Models\Product; use App\Models\Frontend;
+echo "-- produits --\n";
+foreach (Product::orderBy('id')->get(['id','name','slug','is_published','product_type']) as $p)
+  echo "  #{$p->id} pub={$p->is_published} type={$p->product_type} /product/{$p->slug}  ({$p->name})\n";
+echo "-- liens internes stockés dans frontends --\n";
+foreach (Frontend::orderBy('id')->get() as $f) {
+  $d = $f->data_values; $d = is_string($d) ? json_decode($d, true) : json_decode(json_encode($d), true);
+  if (!is_array($d)) continue;
+  array_walk_recursive($d, function ($v, $k) use ($f) {
+    if (is_string($v) && preg_match('~^(/|https?://(www\.)?djounes\.com)~', $v) && preg_match('~(url|link)~i', $k))
+      echo "  #{$f->id} {$f->data_keys}.$k = $v\n";
+  });
+}
+PHP
+    cd - >/dev/null
+    egrp
+
+    grp "Ces liens répondent-ils ?"
+    cd "$APPDIR" && php -r '
+      require "vendor/autoload.php"; $app=require "bootstrap/app.php";
+      $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+      $u=[];
+      foreach (App\Models\Frontend::all() as $f){ $d=json_decode(json_encode($f->data_values),true); if(!is_array($d))continue;
+        array_walk_recursive($d,function($v,$k)use(&$u){ if(is_string($v)&&preg_match("~^/[a-z]~",$v)&&preg_match("~(url|link)~i",$k)) $u[$v]=1; }); }
+      foreach (App\Models\Product::where("is_published",1)->pluck("slug") as $s) $u["/product/$s"]=1;
+      echo implode("\n", array_keys($u)), "\n";' 2>/dev/null | sort -u | head -40 | while read -r path; do
+        printf '%s %s\n' "$(curl -sS -o /dev/null -m 20 -w '%{http_code}' "https://$DOM$path" 2>/dev/null)" "$path"
+      done
+    cd - >/dev/null
+    egrp
+    ;;
   diag_500)
     # Lecture seule. Le site répond 500 en ~20 ms : l'application tombe au
     # démarrage. On lit l'erreur réelle là où Laravel l'écrit, sans rien changer.
