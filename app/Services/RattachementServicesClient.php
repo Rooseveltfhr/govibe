@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CommandeAbonnement;
+use App\Models\CommandeDomaine;
 use App\Models\ComptePortail;
 use App\Models\DemandeAgentIa;
 use App\Models\InscriptionSession;
@@ -38,6 +39,10 @@ class RattachementServicesClient
                 ->update(['client_id' => $compte->client_id]);
 
             $total += CommandeAbonnement::whereNull('client_id')
+                ->whereRaw('LOWER(email) = ?', [$email])
+                ->update(['client_id' => $compte->client_id]);
+
+            $total += CommandeDomaine::whereNull('client_id')
                 ->whereRaw('LOWER(email) = ?', [$email])
                 ->update(['client_id' => $compte->client_id]);
 

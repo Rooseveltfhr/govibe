@@ -116,7 +116,16 @@
     </div>
   </section>
 
-  <section class="ab-sect" id="offres">
+  @if ($tarifsDomaine->isNotEmpty())
+    <section class="ab-sect" style="background:#fff;padding-bottom:0" @if ($plans->isEmpty()) id="offres" @endif>
+      <div class="ab-wrap">
+        @include('domaines._style')
+        @include('domaines._recherche', ['q' => '', 'tarifs' => $tarifsDomaine])
+      </div>
+    </section>
+  @endif
+
+  <section class="ab-sect" @if ($tarifsDomaine->isNotEmpty() && $plans->isEmpty()) hidden @else id="offres" @endif>
     <div class="ab-wrap">
       <h2 class="ab-titre2">Nos offres {{ mb_strtolower($libelle) }}</h2>
 

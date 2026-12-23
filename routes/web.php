@@ -4,52 +4,56 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\FormationController;
 use App\Http\Controllers\Admin\InscriptionController as AdminInscriptionController;
-use App\Http\Controllers\HomeController;
-use App\Http\Controllers\InscriptionController;
-use App\Http\Controllers\PageController;
-use App\Http\Controllers\ERP\ERPAuthController;
-use App\Http\Controllers\ERP\DashboardController as ERPDashboardController;
-use App\Http\Controllers\ERP\CRM\ClientController;
-use App\Http\Controllers\ERP\Projects\ProjectController;
-use App\Http\Controllers\ERP\Finance\InvoiceController;
-use App\Http\Controllers\ERP\Admin\SuperAdminController;
-use App\Http\Controllers\ERP\HR\HRController;
-use App\Http\Controllers\ERP\Booking\BookingController;
-use App\Http\Controllers\ERP\POS\POSController;
-use App\Http\Controllers\ERP\Inventory\InventoryController;
-use App\Http\Controllers\ERP\Reports\ReportController;
+use App\Http\Controllers\AgentIaController;
+use App\Http\Controllers\BootcampController;
+use App\Http\Controllers\CommandeAbonnementController;
+use App\Http\Controllers\DomaineController;
+use App\Http\Controllers\EnqueteController;
+use App\Http\Controllers\ERP\AbonnementAdminController;
 use App\Http\Controllers\ERP\Academy\AcademyERPController;
 use App\Http\Controllers\ERP\Academy\BootcampAdminController;
 use App\Http\Controllers\ERP\Academy\InscriptionERPController;
-use App\Http\Controllers\ERP\Services\ServiceController;
-use App\Http\Controllers\ERP\CRM\NotificationController;
-use App\Http\Controllers\ERP\CRM\ContractController;
 use App\Http\Controllers\ERP\Admin\SubscriptionController;
-use App\Http\Controllers\BootcampController;
-use App\Http\Controllers\PartenaireController;
+use App\Http\Controllers\ERP\Admin\SuperAdminController;
+use App\Http\Controllers\ERP\AgentIaAdminController;
+use App\Http\Controllers\ERP\Booking\BookingController;
+use App\Http\Controllers\ERP\CommandeAbonnementController as CommandeAdminController;
+use App\Http\Controllers\ERP\CRM\ClientController;
+use App\Http\Controllers\ERP\CRM\ContractController;
+use App\Http\Controllers\ERP\CRM\NotificationController;
+use App\Http\Controllers\ERP\DashboardController as ERPDashboardController;
+use App\Http\Controllers\ERP\DomaineAdminController;
+use App\Http\Controllers\ERP\EnqueteAdminController;
+use App\Http\Controllers\ERP\ERPAuthController;
+use App\Http\Controllers\ERP\EvenementAdminController;
+use App\Http\Controllers\ERP\FicheTechniqueAdminController;
+use App\Http\Controllers\ERP\Finance\InvoiceController;
+use App\Http\Controllers\ERP\HR\HRController;
+use App\Http\Controllers\ERP\InscriptionSessionController;
+use App\Http\Controllers\ERP\Inventory\InventoryController;
+use App\Http\Controllers\ERP\PaiementAdminController;
+use App\Http\Controllers\ERP\PartenaireAdminController;
+use App\Http\Controllers\ERP\PasserellePaiementController;
+use App\Http\Controllers\ERP\POS\POSController;
+use App\Http\Controllers\ERP\PreuvePaiementAdminController;
+use App\Http\Controllers\ERP\Projects\ProjectController;
+use App\Http\Controllers\ERP\Reports\ReportController;
+use App\Http\Controllers\ERP\ReservationLandryController;
+use App\Http\Controllers\ERP\Services\ServiceController;
 use App\Http\Controllers\EvenementController;
 use App\Http\Controllers\FicheTechniqueController;
-use App\Http\Controllers\PreuvePaiementController;
-use App\Http\Controllers\AgentIaController;
-use App\Http\Controllers\SessionFormationController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\InscriptionController;
 use App\Http\Controllers\LandryController;
+use App\Http\Controllers\PageController;
 use App\Http\Controllers\PaiementRetourController;
+use App\Http\Controllers\PartenaireController;
 use App\Http\Controllers\Portail\AuthController as PortailAuthController;
+use App\Http\Controllers\Portail\DomaineController as PortailDomaineController;
 use App\Http\Controllers\Portail\TableauBordController as PortailTableauBordController;
-use App\Http\Controllers\ERP\PartenaireAdminController;
-use App\Http\Controllers\ERP\EvenementAdminController;
-use App\Http\Controllers\ERP\PasserellePaiementController;
-use App\Http\Controllers\ERP\FicheTechniqueAdminController;
-use App\Http\Controllers\ERP\PreuvePaiementAdminController;
-use App\Http\Controllers\ERP\AgentIaAdminController;
-use App\Http\Controllers\ERP\InscriptionSessionController;
-use App\Http\Controllers\ERP\PaiementAdminController;
-use App\Http\Controllers\CommandeAbonnementController;
-use App\Http\Controllers\EnqueteController;
-use App\Http\Controllers\ERP\EnqueteAdminController;
-use App\Http\Controllers\ERP\AbonnementAdminController;
-use App\Http\Controllers\ERP\CommandeAbonnementController as CommandeAdminController;
-use App\Http\Controllers\ERP\ReservationLandryController;
+use App\Http\Controllers\PreuvePaiementController;
+use App\Http\Controllers\SessionFormationController;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
 // Public routes
@@ -94,7 +98,7 @@ Route::get('/fiche-technique/merci/{fiche}', [FicheTechniqueController::class, '
 Route::get('/paiement/retour/{paiement}', [PaiementRetourController::class, 'retour'])
     ->middleware('throttle:30,1')->name('paiement.retour');
 Route::post('/paiement/notification/{paiement}', [PaiementRetourController::class, 'notification'])
-    ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)
+    ->withoutMiddleware(ValidateCsrfToken::class)
     ->middleware('throttle:60,1')->name('paiement.notification');
 
 // LANDRY — service de lavage. URL courte pour la publicité : /landry
@@ -137,6 +141,15 @@ Route::post('/commande/{plan}', [CommandeAbonnementController::class, 'store'])
 Route::get('/{service}', [CommandeAbonnementController::class, 'index'])
     ->whereIn('service', ['sites-web', 'hebergement', 'domaines'])
     ->name('abonnements.service');
+
+// Noms de domaine : recherche en direct chez le registraire, puis achat. La
+// recherche est limitée par visiteur : chaque requête consomme un quota partagé.
+Route::get('/domaines/recherche', [DomaineController::class, 'recherche'])
+    ->middleware('throttle:20,1')->name('domaines.recherche');
+Route::get('/domaines/commande', [DomaineController::class, 'commande'])->name('domaines.commande');
+Route::post('/domaines/commande', [DomaineController::class, 'store'])
+    ->middleware('throttle:10,10')->name('domaines.store');
+Route::get('/domaines/merci', [DomaineController::class, 'merci'])->name('domaines.merci');
 
 // Enquête sur les besoins des entreprises haïtiennes. Adresse courte, à
 // diffuser : /enquete. La langue vit dans l'adresse (?lang=ht) pour qu'un lien
@@ -234,6 +247,22 @@ Route::prefix('portail')->name('portail.')->group(function () {
         Route::get('/', [PortailTableauBordController::class, 'index'])->name('tableau-bord');
         Route::get('/services', [PortailTableauBordController::class, 'services'])->name('services');
         Route::get('/factures', [PortailTableauBordController::class, 'factures'])->name('factures');
+
+        Route::prefix('domaines')->name('domaines.')->group(function () {
+            Route::get('/', [PortailDomaineController::class, 'index'])->name('index');
+            Route::get('/{domaine}', [PortailDomaineController::class, 'show'])->name('show');
+            Route::get('/{domaine}/renouveler', [PortailDomaineController::class, 'formulaireRenouvellement'])->name('renouveler');
+
+            Route::middleware('throttle:30,1')->group(function () {
+                Route::post('/{domaine}/renouveler', [PortailDomaineController::class, 'renouveler'])->name('renouveler.post');
+                Route::post('/{domaine}/dns', [PortailDomaineController::class, 'ajouterDns'])->name('dns.ajouter');
+                Route::delete('/{domaine}/dns/{id}', [PortailDomaineController::class, 'supprimerDns'])
+                    ->whereNumber('id')->name('dns.supprimer');
+                Route::post('/{domaine}/serveurs', [PortailDomaineController::class, 'serveurs'])->name('serveurs');
+                Route::post('/{domaine}/depart', [PortailDomaineController::class, 'partir'])->name('partir');
+                Route::post('/{domaine}/verrouiller', [PortailDomaineController::class, 'verrouiller'])->name('verrouiller');
+            });
+        });
     });
 });
 
@@ -440,6 +469,19 @@ Route::prefix('erp')->name('erp.')->group(function () {
             Route::get('/{commande}', [CommandeAdminController::class, 'show'])->name('show');
             Route::patch('/{commande}', [CommandeAdminController::class, 'update'])->name('update');
             Route::post('/{commande}/activer', [CommandeAdminController::class, 'activer'])->name('activer');
+        });
+
+        // ── Noms de domaine ───────────────────────────────
+        Route::prefix('domaines')->name('domaines.')->group(function () {
+            Route::get('/', [DomaineAdminController::class, 'index'])->name('index');
+            Route::get('/tarifs', [DomaineAdminController::class, 'tarifs'])->name('tarifs');
+            Route::post('/tarifs', [DomaineAdminController::class, 'storeTarif'])->name('tarifs.store');
+            Route::put('/tarifs/{tarif}', [DomaineAdminController::class, 'updateTarif'])->name('tarifs.update');
+            Route::put('/registraires/{registraire}', [DomaineAdminController::class, 'configurer'])->name('registraires.configurer');
+            Route::post('/registraires/{registraire}/actualiser', [DomaineAdminController::class, 'actualiser'])->name('registraires.actualiser');
+            Route::get('/commandes/{commande}', [DomaineAdminController::class, 'commande'])->name('commande');
+            Route::post('/commandes/{commande}/relancer', [DomaineAdminController::class, 'relancer'])->name('relancer');
+            Route::post('/commandes/{commande}/annuler', [DomaineAdminController::class, 'annuler'])->name('annuler');
         });
 
         // ── Abonnements et catalogue de plans ─────────────

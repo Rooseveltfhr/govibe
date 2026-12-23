@@ -6,6 +6,7 @@ use App\Models\CommandeAbonnement;
 use App\Models\PasserellePaiement;
 use App\Models\Plan;
 use App\Models\PreuvePaiement;
+use App\Models\TarifDomaine;
 use App\Services\PaiementService;
 use App\Services\TarifPasserelle;
 use Illuminate\Http\Request;
@@ -44,6 +45,8 @@ class CommandeAbonnementController extends Controller
             'libelle' => Plan::services()[$service],
             'plans' => Plan::actif()->pourService($service)->get(),
             'presentation' => $this->presentation($service),
+            // La recherche en direct n'apparaît que si une extension est en vente.
+            'tarifsDomaine' => $service === 'domaine' ? TarifDomaine::enVente() : collect(),
             'whatsapp' => preg_replace('/\D+/', '', (string) config('govibe.whatsapp_verification')),
         ]);
     }

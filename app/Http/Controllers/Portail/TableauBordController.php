@@ -7,6 +7,7 @@ use App\Models\Abonnement;
 use App\Models\Booking;
 use App\Models\CommandeAbonnement;
 use App\Models\DemandeAgentIa;
+use App\Models\Domaine;
 use App\Models\InscriptionSession;
 use App\Models\Invoice;
 
@@ -132,7 +133,19 @@ class TableauBordController extends Controller
                 'reference' => $b->reference,
             ]);
 
-        return $abonnements->concat($commandes)->concat($agents)
+        $domaines = Domaine::where('client_id', $clientId)->latest()->get()
+            ->map(fn ($d) => [
+                'unite' => 'Noms de domaine',
+                'icone' => 'fa-globe',
+                'titre' => $d->nom,
+                'detail' => $d->expire_le ? 'Échéance le '.$d->expire_le->format('d/m/Y') : null,
+                'statut' => $d->statut_libelle,
+                'etat' => $d->statut === 'actif' && ! $d->estExpire() ? 'actif' : 'termine',
+                'date' => $d->created_at,
+                'reference' => '.'.$d->extension,
+            ]);
+
+        return $abonnements->concat($commandes)->concat($domaines)->concat($agents)
             ->concat($formations)->concat($reservations)
             ->sortByDesc('date')->values()->all();
     }

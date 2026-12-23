@@ -124,6 +124,7 @@
   <div class="pf-nav">
     <a href="{{ route('portail.tableau-bord') }}" class="{{ request()->routeIs('portail.tableau-bord') ? 'actif' : '' }}">Tableau de bord</a>
     <a href="{{ route('portail.services') }}" class="{{ request()->routeIs('portail.services') ? 'actif' : '' }}">Mes services</a>
+    <a href="{{ route('portail.domaines.index') }}" class="{{ request()->routeIs('portail.domaines.*') ? 'actif' : '' }}">Domaines</a>
     <a href="{{ route('portail.factures') }}" class="{{ request()->routeIs('portail.factures') ? 'actif' : '' }}">Factures</a>
     <form method="POST" action="{{ route('portail.deconnexion') }}" style="display:inline">
       @csrf
