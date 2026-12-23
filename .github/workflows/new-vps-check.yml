@@ -1,0 +1,105 @@
+name: Vérification du nouveau VPS
+
+# LECTURE SEULE : confirme que GitHub Actions atteint le nouveau VPS et relève
+# son état (système, ressources, PHP, MySQL, panel, port 25) avant la migration.
+# N'installe, n'écrit et ne redémarre rien. Utilise exclusivement les secrets
+# NEW_VPS_* : l'ancien serveur (VPS_*) reste la production et n'est jamais touché.
+#
+# Déclenché aussi par push sur la branche de travail : le passer par main
+# redéploierait GOVIBE (deploy-govibe.yml se déclenche sur presque tout push).
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/epic-feynman-110wyl"]
+    paths: [".github/workflows/new-vps-check.yml"]
+
+permissions: {}
+
+concurrency:
+  group: new-vps-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Connexion + inventaire (lecture seule)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOST: ${{ secrets.NEW_VPS_HOST }}
+      REMOTE_USER: ${{ secrets.NEW_VPS_USER }}
+      PORT: ${{ secrets.NEW_VPS_PORT || '22' }}
+    steps:
+      - name: Secrets présents et clé valide
+        env:
+          SSH_KEY: ${{ secrets.NEW_VPS_SSH_KEY }}
+        run: |
+          missing=0
+          for name in HOST REMOTE_USER SSH_KEY; do
+            if [ -z "${!name}" ]; then
+              case "$name" in
+                HOST) s=NEW_VPS_HOST ;;
+                REMOTE_USER) s=NEW_VPS_USER ;;
+                SSH_KEY) s=NEW_VPS_SSH_KEY ;;
+              esac
+              echo "::error::Secret manquant : $s"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+
+          install -d -m 700 ~/.ssh
+          # tr : une clé collée depuis un téléphone peut contenir des retours CRLF.
+          ( umask 077; printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_new_vps )
+          if ! ssh-keygen -y -P '' -f ~/.ssh/id_new_vps > /dev/null 2>&1; then
+            echo "::error::NEW_VPS_SSH_KEY est illisible : recoller la clé PRIVÉE entière, de BEGIN à END, sans phrase de passe."
+            exit 1
+          fi
+
+      - name: Inventaire du serveur
+        run: |
+          ssh -i ~/.ssh/id_new_vps -p "$PORT" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=accept-new \
+            "$REMOTE_USER@$HOST" 'bash -s' <<'EOSSH'
+          set -u
+          have() { command -v "$1" > /dev/null 2>&1; }
+
+          echo "== Connexion réussie =="
+          [ "$(id -u)" -eq 0 ] && echo "utilisateur : root" || echo "utilisateur : non root"
+
+          echo "== Système =="
+          ( . /etc/os-release && echo "$PRETTY_NAME" )
+          uname -rm
+
+          echo "== Ressources =="
+          echo "coeurs CPU : $(nproc)"
+          free -h
+          df -h /
+
+          echo "== Logiciels =="
+          for c in php composer mysql mariadb nginx apache2 httpd node git rsync docker; do
+            if have "$c"; then echo "$c : présent"; else echo "$c : absent"; fi
+          done
+          if have php; then php -v | head -1; php -m | tr '\n' ' '; echo; fi
+          if have mysql; then mysql --version; fi
+
+          echo "== Panel =="
+          panel=aucun
+          [ -d /usr/local/directadmin ] && panel=DirectAdmin
+          [ -d /usr/local/cpanel ] && panel=cPanel
+          [ -d /usr/local/CyberCP ] && panel=CyberPanel
+          [ -d /usr/local/hestia ] && panel=HestiaCP
+          [ -d /usr/local/psa ] && panel=Plesk
+          echo "$panel"
+
+          echo "== Port 25 sortant (envoi d'e-mails) =="
+          if timeout 8 bash -c 'exec 3<>/dev/tcp/gmail-smtp-in.l.google.com/25' 2> /dev/null; then
+            echo "ouvert"
+          else
+            echo "bloqué ou injoignable : prévoir un relais SMTP"
+          fi
+          EOSSH
+
+      - name: Effacer la clé
+        if: always()
+        run: rm -f ~/.ssh/id_new_vps
