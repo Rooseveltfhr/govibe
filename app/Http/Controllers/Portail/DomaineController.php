@@ -230,7 +230,7 @@ class DomaineController extends Controller
             ],
             'domaine' => $domaine,
             'clientId' => $compte->client_id,
-        ], 'portail.domaines.index')->with('succes', 'Commande enregistrée. Le renouvellement part dès que le paiement est confirmé.');
+        ], 'portail.domaines.index', 'Commande enregistrée. Le renouvellement part dès que le paiement est confirmé.');
     }
 
     // ── Interne ──────────────────────────────────────────

@@ -44,7 +44,7 @@
             @if ($r['disponible'])
               <div class="dm-prix">
                 <b>{{ $f($t->montants('enregistrement')['ttc']) }} {{ $t->devise }} pour 12 mois</b>
-                {{ $f($t->prix('enregistrement') / 12) }} {{ $t->devise }}/mois · renouvellement {{ $f($t->montants('renouvellement')['ttc']) }} {{ $t->devise }}/an
+                {{ $f($t->montants('enregistrement')['ttc'] / 12) }} {{ $t->devise }}/mois · renouvellement {{ $f($t->montants('renouvellement')['ttc']) }} {{ $t->devise }}/an
               </div>
               <a class="dm-bouton" href="{{ route('domaines.commande', ['nom' => $r['nom']]) }}">Commander</a>
             @elseif ($t->transfertPossible())

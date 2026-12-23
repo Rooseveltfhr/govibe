@@ -105,7 +105,8 @@ class DomaineController extends Controller
         } elseif (Domaine::occupant($tarif->registraire->environnement)->where('nom', (string) $nom)->exists()) {
             return back()->withInput($request->except('code_transfert'))
                 ->withErrors(['nom' => 'Ce domaine est déjà géré par GOVIBE. Renouvelez-le depuis votre espace client.']);
-        } elseif (CommandeDomaine::reservantes()->where('nom', (string) $nom)->exists()) {
+        } elseif (CommandeDomaine::reservantes()->where('environnement', $tarif->registraire->environnement)
+            ->where('nom', (string) $nom)->exists()) {
             return back()->withInput($request->except('code_transfert'))
                 ->withErrors(['nom' => 'Une demande est déjà en cours pour ce domaine.']);
         }

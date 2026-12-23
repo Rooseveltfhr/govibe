@@ -9,7 +9,7 @@
   <div class="dm-exts">
     @foreach ($tarifs->take(8) as $t)
       <span class="dm-ext"><strong>.{{ $t->extension }}</strong>
-        {{ $f($t->prix('enregistrement') / 12) }} {{ $t->devise }}/mois, soit {{ $f($t->prix('enregistrement')) }} {{ $t->devise }} payés pour 12 mois</span>
+        {{ $f($t->montants('enregistrement')['ttc'] / 12) }} {{ $t->devise }}/mois, soit {{ $f($t->montants('enregistrement')['ttc']) }} {{ $t->devise }} payés pour 12 mois</span>
     @endforeach
   </div>
 </div>

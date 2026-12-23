@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Domaines\Registraires\RegistraireException;
+use App\Models\CommandeDomaine;
 use App\Models\Domaine;
 use App\Models\EvenementDomaine;
 use App\Models\Registraire;
@@ -76,6 +77,10 @@ class SynchroniserDomaines extends Command
 
             $lus++;
 
+            if ($info && $domaine->statut === 'sorti' && $this->racheteParUnAutre($domaine)) {
+                continue;
+            }
+
             if ($info) {
                 if ($domaine->statut === 'sorti') {
                     $domaine->statut = 'actif';
@@ -93,6 +98,13 @@ class SynchroniserDomaines extends Command
 
         $this->constaterAbsences($registraire, $absents, $lus, $alertes);
         $this->info("{$registraire->nom} : {$lus} domaine(s) relus.");
+    }
+
+    /** Le nom est revenu parce qu'une commande en cours l'achète : il ira à elle. */
+    private function racheteParUnAutre(Domaine $domaine): bool
+    {
+        return CommandeDomaine::engagees()->where('nom', $domaine->nom)
+            ->where('type', '!=', 'renouvellement')->exists();
     }
 
     /** @param array<int, Domaine> $absents */

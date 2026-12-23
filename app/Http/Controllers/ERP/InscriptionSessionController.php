@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ERP;
 use App\Http\Controllers\Controller;
 use App\Models\InscriptionSession;
 use App\Models\SessionFormation;
+use App\Support\PieceJointe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -54,12 +55,7 @@ class InscriptionSessionController extends Controller
     {
         abort_if(! $inscription->fichier || ! Storage::exists($inscription->fichier), 404);
 
-        return Storage::response(
-            $inscription->fichier,
-            $inscription->fichier_nom_origine ?: basename($inscription->fichier),
-            ['Content-Type' => $inscription->fichier_mime ?: 'application/octet-stream'],
-            'inline'
-        );
+        return PieceJointe::servir($inscription->fichier, $inscription->fichier_nom_origine, $inscription->fichier_mime);
     }
 
     public function update(Request $request, InscriptionSession $inscription)

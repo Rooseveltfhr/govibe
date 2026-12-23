@@ -56,7 +56,7 @@ trait PaieUneCommandeDomaine
         CommandesDomaine $commandes,
         callable $donnees,
         string $routeSuite,
-        array $parametres = [],
+        ?string $succes = null,
     ): RedirectResponse {
         $passerelle = PasserellePaiement::public()->where('code', $request->input('moyen_paiement'))->firstOrFail();
 
@@ -78,10 +78,12 @@ trait PaieUneCommandeDomaine
             return redirect()->away($resultat->urlRedirection);
         }
 
-        return redirect()->route($routeSuite, $parametres)
+        return redirect()->route($routeSuite)
             ->with('commande_domaine_id', $commande->id)
             ->with('avertissement', $resultat
                 ? ($resultat->erreur ?: 'Le paiement automatique n\'a pas pu démarrer. Réessayez ou contactez-nous.')
-                : null);
+                : null)
+            // Jamais annoncé quand le paiement n'a pas pu démarrer.
+            ->with('succes', $resultat ? null : $succes);
     }
 }

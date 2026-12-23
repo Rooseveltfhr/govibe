@@ -62,6 +62,7 @@ class ExecutionDomaine
                 throw new \DomainException('Le registraire a changé de mode (test/production) depuis cette commande.');
             }
 
+            $this->refuserSiAutreCommandeLancee($commande);
             $api = $commande->registraire->api();
 
             match ($commande->type) {
@@ -133,6 +134,12 @@ class ExecutionDomaine
             throw new \DomainException('Le registraire ne donne pas l\'échéance : renouvellement impossible à contrôler.');
         }
 
+        // L'échéance notée à la commande a déjà avancé : un agent a renouvelé à
+        // la main. Recommencer achèterait une année que personne n'a payée.
+        if ($commande->expiration_avant && $info->expireLe->gt($commande->expiration_avant->copy()->addDays(300))) {
+            throw new \DomainException('Ce domaine est déjà renouvelé chez le registraire. Utilisez « Vérifier et livrer ».');
+        }
+
         $commande->update(['expiration_avant' => $info->expireLe]);
 
         // À perte ou non, un domaine en service se renouvelle : le perdre
@@ -156,7 +163,10 @@ class ExecutionDomaine
     {
         $etat = $api->etatTransfert($commande->nom);
 
-        if ($etat === 'en_cours' || ($etat === 'termine' && $commande->appel_lance_le)) {
+        // Le registraire ne connaît que le nom, pas l'acheteur : seul un transfert
+        // envoyé par CETTE commande lui appartient. Adopter celui d'un autre
+        // donnerait son domaine sans que le code soit jamais vérifié.
+        if ($commande->appel_lance_le && in_array($etat, ['en_cours', 'termine'], true)) {
             $this->transfertLance($commande, new ResultatAchat(null, null));
 
             return;
@@ -166,6 +176,10 @@ class ExecutionDomaine
             throw $etat === null
                 ? new RegistraireException('Transfert demandé, mais le registraire n\'en a pas trace. À contrôler.', RegistraireException::INCERTAIN)
                 : new \DomainException('Le registraire a refusé ou suspendu ce transfert. Corrigez le code, puis confirmez que rien n\'a été débité pour le renvoyer.');
+        }
+
+        if ($etat === 'en_cours') {
+            throw new \DomainException('Un transfert que cette commande n\'a pas lancé est déjà en cours pour ce domaine.');
         }
 
         if (Domaine::occupant($commande->environnement)->where('nom', $commande->nom)->exists()) {
@@ -236,6 +250,7 @@ class ExecutionDomaine
                 throw new \DomainException('Le registraire n\'est plus dans le mode de cette commande.');
             }
 
+            $this->refuserSiAutreCommandeLancee($commande);
             $api = $commande->registraire->api();
 
             try {
@@ -271,6 +286,15 @@ class ExecutionDomaine
 
     /** Relit un transfert lancé : il dure plusieurs jours et rien ne nous prévient. */
     public function suivreTransfert(CommandeDomaine $commande): void
+    {
+        // Même verrou que l'exécution et l'annulation, puis relecture : la
+        // commande a pu être annulée depuis que la tournée a chargé son lot.
+        Cache::lock('domaine:'.$commande->nom, 300)->get(function () use ($commande) {
+            $this->relireTransfert($commande->refresh());
+        });
+    }
+
+    private function relireTransfert(CommandeDomaine $commande): void
     {
         if ($commande->statut !== 'transfert_en_cours') {
             return;
@@ -401,6 +425,19 @@ class ExecutionDomaine
         ])->save();
 
         EvenementDomaine::noter('livree', 'systeme', commande: $commande, donnees: ['type' => $commande->type]);
+    }
+
+    /** La première commande qui a envoyé un achat pour ce nom le garde. */
+    private function refuserSiAutreCommandeLancee(CommandeDomaine $commande): void
+    {
+        $autre = CommandeDomaine::engagees()
+            ->where('nom', $commande->nom)->where('environnement', $commande->environnement)
+            ->where('type', '!=', 'renouvellement')->whereNotNull('appel_lance_le')
+            ->whereKeyNot($commande->id)->value('reference');
+
+        if ($autre && $commande->type !== 'renouvellement') {
+            throw new \DomainException("La commande {$autre} est déjà en cours chez le registraire pour ce domaine.");
+        }
     }
 
     private function refuserSiPerte(CommandeDomaine $commande, bool $premium, ?float $cout): void

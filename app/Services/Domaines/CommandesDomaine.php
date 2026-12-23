@@ -73,6 +73,8 @@ class CommandesDomaine
                 'registraire_id' => $tarif->registraire_id,
                 'environnement' => $tarif->registraire->environnement,
                 'domaine_id' => $domaine?->id,
+                // Repère pris avant tout achat : il dira si l'année a été ajoutée.
+                'expiration_avant' => $type === 'renouvellement' ? $domaine?->expire_le : null,
                 'client_id' => $clientId,
                 'prix_ht' => $montants['ht'],
                 'tca_taux' => $tarif->tca_taux,
@@ -217,7 +219,7 @@ class CommandesDomaine
                 'prochaine_tentative_le' => null, 'traitee_par' => $userId, 'traitee_le' => now()]);
 
             if ($achatExclu) {
-                $commande->fill(['appel_lance_le' => null, 'expiration_avant' => null,
+                $commande->fill(['appel_lance_le' => null,
                     // La première clé rejouerait la première réponse, donc le même refus.
                     'cle_idempotence' => (string) Str::uuid()]);
             }
@@ -231,6 +233,23 @@ class CommandesDomaine
 
     /** Clôt sans livrer. Le remboursement, lui, se fait dans la passerelle. */
     public function annuler(CommandeDomaine $commande, string $motif, ?int $userId = null): void
+    {
+        // Rien n'est annulé pendant que la commande s'exécute : elle finirait
+        // livrée à un client déjà remboursé.
+        $verrou = Cache::lock('domaine:'.$commande->nom, 30);
+
+        if (! $verrou->get()) {
+            throw new \DomainException('Cette commande est en cours d\'exécution. Réessayez dans un instant.');
+        }
+
+        try {
+            $this->cloreSansLivrer($commande, $motif, $userId);
+        } finally {
+            $verrou->release();
+        }
+    }
+
+    private function cloreSansLivrer(CommandeDomaine $commande, string $motif, ?int $userId): void
     {
         DB::transaction(function () use ($commande, $motif, $userId) {
             $commande = CommandeDomaine::lockForUpdate()->find($commande->id);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ERP;
 
 use App\Http\Controllers\Controller;
 use App\Models\PreuvePaiement;
+use App\Support\PieceJointe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -52,22 +53,7 @@ class PreuvePaiementAdminController extends Controller
     {
         abort_if(! $preuve->fichier || ! Storage::exists($preuve->fichier), 404);
 
-        // Le type enregistré a pu être choisi par l'expéditeur : servi tel quel,
-        // un « text/html » ferait exécuter son script dans la session de
-        // l'agent. Seuls les types affichables sans risque s'ouvrent en ligne.
-        $affichable = in_array($preuve->fichier_mime, [
-            'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf',
-        ], true);
-
-        return Storage::response(
-            $preuve->fichier,
-            $preuve->fichier_nom_origine ?: basename($preuve->fichier),
-            [
-                'Content-Type' => $affichable ? $preuve->fichier_mime : 'application/octet-stream',
-                'X-Content-Type-Options' => 'nosniff',
-            ],
-            $affichable ? 'inline' : 'attachment'
-        );
+        return PieceJointe::servir($preuve->fichier, $preuve->fichier_nom_origine, $preuve->fichier_mime);
     }
 
     public function updateStatut(Request $request, PreuvePaiement $preuve)
