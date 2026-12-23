@@ -92,7 +92,7 @@ class ExecutionDomaine
         } else {
             $etat = $api->disponibilites([$commande->nom])[$commande->nom] ?? null;
 
-            if (! $etat?->disponible || Domaine::geres()->where('nom', $commande->nom)->exists()) {
+            if (! $etat?->disponible || Domaine::occupant($commande->environnement)->where('nom', $commande->nom)->exists()) {
                 throw new \DomainException('Le domaine n\'est plus disponible. Proposez un autre nom ou remboursez.');
             }
 
@@ -133,6 +133,8 @@ class ExecutionDomaine
             throw new \DomainException('Le registraire ne donne pas l\'échéance : renouvellement impossible à contrôler.');
         }
 
+        $commande->update(['expiration_avant' => $info->expireLe]);
+
         // À perte ou non, un domaine en service se renouvelle : le perdre
         // coûterait bien plus au client que l'écart. L'équipe est prévenue.
         $couts = $api->coutsPour($commande->nom, $commande->annees);
@@ -145,7 +147,6 @@ class ExecutionDomaine
             EvenementDomaine::noter('renouvele_a_perte', 'systeme', $domaine, $commande, ['cout' => $couts['renouvellement']]);
         }
 
-        $commande->update(['expiration_avant' => $info->expireLe]);
         $achat = $this->acheter($commande, fn () => $api->renouveler($commande->nom, $commande->annees));
 
         $this->livrerRenouvellement($commande, $domaine, $achat->domaine ?? $api->trouver($commande->nom), $achat);
@@ -153,17 +154,22 @@ class ExecutionDomaine
 
     private function transferer(CommandeDomaine $commande, RegistrairePilote $api): void
     {
-        if ($commande->appel_lance_le) {
-            if ($api->etatTransfert($commande->nom) === null) {
-                throw new RegistraireException(
-                    'Transfert demandé, mais le registraire n\'en a pas trace. À contrôler.',
-                    RegistraireException::INCERTAIN,
-                );
-            }
+        $etat = $api->etatTransfert($commande->nom);
 
+        if ($etat === 'en_cours' || ($etat === 'termine' && $commande->appel_lance_le)) {
             $this->transfertLance($commande, new ResultatAchat(null, null));
 
             return;
+        }
+
+        if ($commande->appel_lance_le) {
+            throw $etat === null
+                ? new RegistraireException('Transfert demandé, mais le registraire n\'en a pas trace. À contrôler.', RegistraireException::INCERTAIN)
+                : new \DomainException('Le registraire a refusé ou suspendu ce transfert. Corrigez le code, puis confirmez que rien n\'a été débité pour le renvoyer.');
+        }
+
+        if (Domaine::occupant($commande->environnement)->where('nom', $commande->nom)->exists()) {
+            throw new \DomainException('Ce domaine est déjà géré pour un client.');
         }
 
         $couts = $api->coutsPour($commande->nom, 1);
@@ -206,18 +212,94 @@ class ExecutionDomaine
         }
     }
 
+    /**
+     * Un agent a fait l'achat à la main chez le registraire (nom premium,
+     * reprise d'incident) : la commande est livrée sur ce que le registraire
+     * montre réellement, jamais sur parole.
+     */
+    public function rattacher(CommandeDomaine $commande, int $userId): void
+    {
+        $verrou = Cache::lock('domaine:'.$commande->nom, 60);
+
+        if (! $verrou->get()) {
+            throw new \DomainException('Cette commande est en cours d\'exécution. Réessayez dans un instant.');
+        }
+
+        try {
+            $commande->refresh();
+
+            if (! in_array($commande->statut, ['a_verifier', 'transfert_en_cours'], true) || ! $commande->invoice_id) {
+                throw new \DomainException('Seule une commande réglée et à vérifier peut être livrée à la main.');
+            }
+
+            if ($commande->registraire->environnement !== $commande->environnement) {
+                throw new \DomainException('Le registraire n\'est plus dans le mode de cette commande.');
+            }
+
+            $api = $commande->registraire->api();
+
+            try {
+                $info = $api->trouver($commande->nom);
+            } catch (RegistraireException $e) {
+                throw new \DomainException($e->getMessage());
+            }
+
+            if (! $info) {
+                throw new \DomainException("{$commande->nom} n'est pas dans le compte {$commande->registraire->nom}.");
+            }
+
+            $achat = new ResultatAchat(null, null, $info);
+
+            if ($commande->type !== 'renouvellement') {
+                $this->livrerDomaine($commande, $api, $info, $achat);
+            } else {
+                $domaine = $commande->domaine ?? throw new \DomainException('Domaine introuvable.');
+                $avant = $commande->expiration_avant ?? $domaine->expire_le;
+
+                if (! $info->expireLe || ($avant && ! $info->expireLe->gt($avant))) {
+                    throw new \DomainException('L\'échéance n\'a pas avancé chez le registraire : le renouvellement n\'est pas fait.');
+                }
+
+                $this->livrerRenouvellement($commande, $domaine, $info, $achat);
+            }
+
+            EvenementDomaine::noter('livree_a_la_main', 'agent', commande: $commande, userId: $userId);
+        } finally {
+            $verrou->release();
+        }
+    }
+
     /** Relit un transfert lancé : il dure plusieurs jours et rien ne nous prévient. */
     public function suivreTransfert(CommandeDomaine $commande): void
     {
-        if ($commande->statut !== 'transfert_en_cours'
-            || $commande->registraire->environnement !== $commande->environnement) {
+        if ($commande->statut !== 'transfert_en_cours') {
+            return;
+        }
+
+        $depuis = $commande->en_cours_depuis ?? $commande->updated_at;
+
+        if ($commande->registraire->environnement !== $commande->environnement) {
+            $this->commandes->bloquer($commande, 'Le registraire a changé de mode (test/production) pendant ce transfert.');
+
+            return;
+        }
+
+        if ($depuis->lt(now()->subDays(config('domaines.transfert_jours_max')))) {
+            $this->commandes->bloquer($commande, 'Ce transfert dure anormalement longtemps. À contrôler chez le registraire.');
+
             return;
         }
 
         $api = $commande->registraire->api();
         $etat = $api->etatTransfert($commande->nom);
+        $info = $etat === 'termine' ? $api->trouver($commande->nom) : null;
 
-        if ($etat === 'termine' && $info = $api->trouver($commande->nom)) {
+        if ($etat === null || ($etat === 'termine' && ! $info)) {
+            // Peut n'être qu'un décalage entre deux serveurs : un jour de délai.
+            if ($depuis->lt(now()->subDay())) {
+                $this->commandes->bloquer($commande, 'Le registraire ne retrouve plus ce transfert ou le domaine transféré.');
+            }
+        } elseif ($info) {
             try {
                 $this->livrerDomaine($commande, $api, $info, new ResultatAchat(null, null, $info));
             } catch (\DomainException $e) {
@@ -233,7 +315,8 @@ class ExecutionDomaine
     private function transfertLance(CommandeDomaine $commande, ResultatAchat $achat): void
     {
         $commande->update([
-            'statut' => 'transfert_en_cours', 'motif' => null, 'en_cours_depuis' => null,
+            'statut' => 'transfert_en_cours', 'motif' => null, 'en_cours_depuis' => now(),
+            'appel_lance_le' => $commande->appel_lance_le ?? now(),
             'cout_reel' => $achat->cout ?? $commande->cout_reel,
             'reference_registraire' => $achat->reference ?? $commande->reference_registraire,
         ]);
@@ -252,11 +335,13 @@ class ExecutionDomaine
 
             // Déjà géré pour un client : l'attribuer à cette commande le
             // retirerait à son titulaire.
-            if ($domaine?->statut === 'actif') {
+            if ($domaine?->statut === 'actif'
+                && ! ($domaine->environnement === 'test' && $commande->environnement === 'production')) {
                 throw new \DomainException('Ce domaine est déjà rattaché à un client.');
             }
 
-            // Un nom « sorti » puis racheté reprend sa ligne, au nouveau client.
+            // Un nom « sorti » puis racheté, ou acheté en test puis pour de vrai,
+            // reprend sa ligne, au nouveau client.
             $domaine ??= new Domaine(['nom' => $commande->nom]);
             $domaine->fill([
                 'extension' => $commande->extension,

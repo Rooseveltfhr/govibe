@@ -211,7 +211,12 @@ class DomaineController extends Controller
         );
 
         $compte = auth('client')->user();
-        $this->commandes->remplacerRenouvellementAbandonne($domaine);
+
+        try {
+            $this->commandes->remplacerRenouvellementAbandonne($domaine);
+        } catch (\DomainException $e) {
+            return redirect()->route('portail.domaines.show', $domaine)->withErrors(['renouvellement' => $e->getMessage()]);
+        }
 
         return $this->passerEtPayer($request, $this->commandes, fn ($passerelle) => [
             'type' => 'renouvellement',
@@ -269,7 +274,7 @@ class DomaineController extends Controller
         } catch (RegistraireException $e) {
             Log::warning('Action domaine refusée', ['domaine' => $domaine->nom, 'action' => $evenement, 'motif' => $e->getMessage()]);
 
-            return $retour->withInput()->withErrors(['action' => $e->nature === RegistraireException::REFUS
+            return $retour->withInput(request()->except('mot_de_passe'))->withErrors(['action' => $e->nature === RegistraireException::REFUS
                 ? 'Le registraire a refusé cette modification. Vérifiez les valeurs, ou contactez-nous.'
                 : 'Le registraire ne répond pas. Réessayez dans quelques minutes.']);
         }

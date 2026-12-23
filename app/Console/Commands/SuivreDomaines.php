@@ -21,20 +21,29 @@ class SuivreDomaines extends Command
                 fn ($c) => $this->isoler(fn () => $execution->suivreTransfert($c))
             ));
 
+        // Paiement confirmé, mais commande restée en arrière : une erreur est
+        // survenue entre les deux écritures. L'argent est là, on reprend.
+        CommandeDomaine::where('statut', 'paiement_attente')
+            ->whereHas('paiement', fn ($q) => $q->where('statut', 'reussi'))
+            ->chunkById(100, fn ($lot) => $lot->each(
+                fn ($c) => $this->isoler(fn () => $commandes->constaterPaiement($c))
+            ));
+
         // Le client qui paie puis ferme son navigateur ne revient jamais sur
         // la page de retour : sans cette relecture, il aurait payé pour rien.
-        $enAttente = fn () => CommandeDomaine::with('paiement')
-            ->where('statut', 'paiement_attente')->where('mode_paiement', 'api');
-
-        $enAttente()->where('created_at', '<', now()->subMinutes(5))
+        // Les commandes annulées depuis peu sont relues aussi, pour la même raison.
+        CommandeDomaine::with('paiement')->where('mode_paiement', 'api')
+            ->whereIn('statut', ['paiement_attente', 'annulee'])
+            ->whereBetween('created_at', [now()->subDays(7), now()->subMinutes(5)])
             ->whereHas('paiement', fn ($q) => $q->where('statut', 'en_attente'))
             ->chunkById(100, fn ($lot) => $lot->each(
                 fn ($c) => $this->isoler(fn () => $paiements->verifier($c->paiement))
             ));
 
         // Un montant discordant attend un agent : il ne s'annule pas seul.
-        $enAttente()->where('created_at', '<', now()->subHours(config('domaines.expiration_impayee_heures')))
-            ->whereHas('paiement', fn ($q) => $q->where('statut', '!=', 'verification'))
+        CommandeDomaine::where('statut', 'paiement_attente')->where('mode_paiement', 'api')
+            ->where('created_at', '<', now()->subHours(config('domaines.expiration_impayee_heures')))
+            ->whereHas('paiement', fn ($q) => $q->whereNotIn('statut', ['verification', 'reussi']))
             ->chunkById(100, fn ($lot) => $lot->each(
                 fn ($c) => $this->isoler(fn () => $commandes->annuler($c, 'Jamais réglée.'))
             ));

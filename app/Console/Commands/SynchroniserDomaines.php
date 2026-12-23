@@ -9,6 +9,7 @@ use App\Models\Registraire;
 use App\Services\Domaines\AlerteDomaine;
 use App\Services\Domaines\CoutsDomaine;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class SynchroniserDomaines extends Command
 {
@@ -30,10 +31,9 @@ class SynchroniserDomaines extends Command
                     $alertes->soldeBas($registraire);
                 }
 
-                $this->relire($registraire);
+                $this->relire($registraire, $alertes);
             } catch (RegistraireException $e) {
-                // Clé refusée, quota ou panne : inutile d'insister domaine par
-                // domaine, la prochaine tournée reprendra où elle s'est arrêtée.
+                // La prochaine tournée reprendra où celle-ci s'est arrêtée.
                 report($e);
                 $this->error("{$registraire->nom} : {$e->getMessage()}");
             }
@@ -42,29 +42,81 @@ class SynchroniserDomaines extends Command
         return self::SUCCESS;
     }
 
-    private function relire(Registraire $registraire): void
+    private function relire(Registraire $registraire, AlerteDomaine $alertes): void
     {
         $api = $registraire->api();
+        $absents = [];
+        $lus = 0;
+        $echecsDeSuite = 0;
 
         // Les plus anciennement relus d'abord : au-delà de la limite, tous
-        // finissent par passer.
-        $domaines = Domaine::geres()->where('registraire_id', $registraire->id)
+        // finissent par passer. Un domaine sorti depuis peu est relu aussi, pour
+        // revenir de lui-même si sa disparition n'était qu'un incident.
+        $domaines = Domaine::where('registraire_id', $registraire->id)
             ->where('environnement', $registraire->environnement)
+            ->where(fn ($q) => $q->where('statut', 'actif')->orWhere('updated_at', '>', now()->subDays(60)))
             ->orderBy('synchronise_le')->limit((int) $this->option('limite'))->get();
 
         foreach ($domaines as $domaine) {
-            $info = $api->trouver($domaine->nom);
+            try {
+                $info = $api->trouver($domaine->nom);
+                $echecsDeSuite = 0;
+            } catch (RegistraireException $e) {
+                // Clé refusée, débit limité ou panne générale : on arrête tout.
+                // Sinon ce domaine passe son tour, sans bloquer les suivants.
+                if (in_array($e->codeHttp, [401, 429], true) || ++$echecsDeSuite >= 5) {
+                    throw $e;
+                }
 
-            if ($info) {
-                $domaine->appliquer($info);
+                report($e);
+                DB::table('domaines')->where('id', $domaine->id)->update(['synchronise_le' => now()]);
 
                 continue;
             }
 
-            $domaine->update(['statut' => 'sorti', 'synchronise_le' => now()]);
-            EvenementDomaine::noter('sorti', 'systeme', $domaine);
+            $lus++;
+
+            if ($info) {
+                if ($domaine->statut === 'sorti') {
+                    $domaine->statut = 'actif';
+                    EvenementDomaine::noter('revenu', 'systeme', $domaine);
+                }
+
+                $domaine->appliquer($info);
+            } elseif ($domaine->statut === 'actif') {
+                $absents[] = $domaine;
+            } else {
+                // Sans toucher updated_at, qui mesure depuis quand il est sorti.
+                DB::table('domaines')->where('id', $domaine->id)->update(['synchronise_le' => now()]);
+            }
         }
 
-        $this->info("{$registraire->nom} : {$domaines->count()} domaine(s) relus.");
+        $this->constaterAbsences($registraire, $absents, $lus, $alertes);
+        $this->info("{$registraire->nom} : {$lus} domaine(s) relus.");
+    }
+
+    /** @param array<int, Domaine> $absents */
+    private function constaterAbsences(Registraire $registraire, array $absents, int $lus, AlerteDomaine $alertes): void
+    {
+        // Beaucoup d'absents d'un coup : c'est la clé d'un autre compte, pas
+        // des clients qui partent. Rien n'est retiré.
+        if (count($absents) > 3 && count($absents) > $lus * 0.2) {
+            $alertes->absencesMassives($registraire, count($absents), $lus);
+
+            return;
+        }
+
+        foreach ($absents as $domaine) {
+            $domaine->absences++;
+            $domaine->synchronise_le = now();
+
+            if ($domaine->absences >= 3) {
+                $domaine->statut = 'sorti';
+                EvenementDomaine::noter('sorti', 'systeme', $domaine);
+                $alertes->domaineSorti($domaine);
+            }
+
+            $domaine->save();
+        }
     }
 }

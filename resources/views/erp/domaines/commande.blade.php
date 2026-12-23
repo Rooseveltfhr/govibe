@@ -48,7 +48,7 @@
             <div class="content-card p-5 text-sm text-gray-600 dark:text-gray-300">Contrôlez la preuve, puis approuvez la transaction : l'achat du domaine part alors automatiquement.</div>
         @endif
 
-        @if ($commande->statut === 'a_verifier')
+        @if (in_array($commande->statut, ['a_verifier', 'transfert_en_cours']))
             <form method="POST" action="{{ route('erp.domaines.relancer', $commande) }}" class="content-card p-5 text-sm space-y-3">
                 @csrf
                 <p class="font-semibold text-gray-800 dark:text-gray-100">Relancer</p>
@@ -57,11 +57,23 @@
                     <label class="flex gap-2 text-gray-700 dark:text-gray-200"><input type="checkbox" name="achat_exclu" value="1" class="mt-1">
                         <span>J'ai vérifié sur {{ $commande->registraire->nom }} que cet achat n'a <strong>pas</strong> été débité. L'envoyer à nouveau.</span></label>
                 @endif
+                @if ($commande->type === 'transfert')
+                    <label class="block text-gray-600 dark:text-gray-300">Nouveau code de transfert, si l'ancien est refusé
+                        <input name="code_transfert" maxlength="255" autocomplete="off" class="w-full mt-1 border border-gray-200 rounded-xl px-3 py-2 dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200"></label>
+                @endif
                 <button class="btn-primary text-sm">Relancer</button>
             </form>
+            @if ($commande->invoice_id)
+                <form method="POST" action="{{ route('erp.domaines.rattacher', $commande) }}" class="content-card p-5 text-sm space-y-3">
+                    @csrf
+                    <p class="font-semibold text-gray-800 dark:text-gray-100">Achat fait à la main</p>
+                    <p class="text-gray-600 dark:text-gray-300">Si vous avez fait l'opération vous-même sur {{ $commande->registraire->nom }}, l'état réel est relu là-bas puis la commande est livrée au client.</p>
+                    <button class="inline-flex items-center rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:border-gray-400 dark:border-slate-600 dark:text-gray-200">Vérifier et livrer</button>
+                </form>
+            @endif
         @endif
 
-        @if (in_array($commande->statut, ['a_verifier', 'paiement_attente']))
+        @if (in_array($commande->statut, ['a_verifier', 'paiement_attente', 'transfert_en_cours']))
             <form method="POST" action="{{ route('erp.domaines.annuler', $commande) }}" class="content-card p-5 text-sm space-y-3"
                   onsubmit="return confirm('Annuler cette commande ?')">
                 @csrf

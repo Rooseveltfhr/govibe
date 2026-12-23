@@ -60,7 +60,7 @@ class CommandesDomaine
             $type, $nom, $tarif, $passerelle, $acheteur, $titulaire, $codeTransfert,
             $domaine, $clientId, $preuve, $ip, $montants, $reglement
         ) {
-            if (CommandeDomaine::reservantes()->where('nom', $nom)->exists()) {
+            if ($this->nomOccupe($type, $nom, $tarif->registraire->environnement, $domaine)) {
                 throw new \DomainException('Une commande est déjà en cours pour ce domaine.');
             }
 
@@ -107,6 +107,21 @@ class CommandesDomaine
 
             return $commande;
         }));
+    }
+
+    /**
+     * Le titulaire qui renouvelle n'est bloqué que par ses propres commandes :
+     * sinon n'importe quel visiteur, avec une fausse demande de transfert et une
+     * image quelconque, l'empêcherait de renouveler jusqu'à la perte du nom.
+     */
+    private function nomOccupe(string $type, string $nom, string $environnement, ?Domaine $domaine): bool
+    {
+        if ($type === 'renouvellement') {
+            return CommandeDomaine::reservantes()->where('domaine_id', $domaine?->id)->exists();
+        }
+
+        return Domaine::occupant($environnement)->where('nom', $nom)->exists()
+            || CommandeDomaine::reservantes()->where('environnement', $environnement)->where('nom', $nom)->exists();
     }
 
     /** Envoie le client vers la passerelle automatique ; null pour un moyen manuel. */
@@ -171,14 +186,23 @@ class CommandesDomaine
      *
      * @param  bool  $achatExclu  L'agent a vérifié chez le registraire que
      *                            l'achat n'a PAS eu lieu : il peut être renvoyé.
+     * @param  ?string  $codeTransfert  Remplace un code refusé.
      */
-    public function relancer(CommandeDomaine $commande, int $userId, bool $achatExclu = false): void
-    {
-        DB::transaction(function () use ($commande, $userId, $achatExclu) {
+    public function relancer(
+        CommandeDomaine $commande,
+        int $userId,
+        bool $achatExclu = false,
+        ?string $codeTransfert = null,
+    ): void {
+        DB::transaction(function () use ($commande, $userId, $achatExclu, $codeTransfert) {
             $commande = CommandeDomaine::lockForUpdate()->find($commande->id);
 
-            if ($commande->statut !== 'a_verifier') {
+            if (! in_array($commande->statut, ['a_verifier', 'transfert_en_cours'], true)) {
                 throw new \DomainException('Seule une commande à vérifier se relance.');
+            }
+
+            if ($commande->type === 'transfert' && filled($codeTransfert)) {
+                $commande->update(['code_transfert' => $codeTransfert]);
             }
 
             // Réglée après annulation : elle n'a encore ni client ni facture.
@@ -211,7 +235,7 @@ class CommandesDomaine
         DB::transaction(function () use ($commande, $motif, $userId) {
             $commande = CommandeDomaine::lockForUpdate()->find($commande->id);
 
-            if (! in_array($commande->statut, ['paiement_attente', 'a_verifier'], true)) {
+            if (! in_array($commande->statut, ['paiement_attente', 'a_verifier', 'transfert_en_cours'], true)) {
                 throw new \DomainException('Cette commande ne peut plus être annulée.');
             }
 
@@ -223,12 +247,27 @@ class CommandesDomaine
         });
     }
 
-    /** Un renouvellement abandonné en cours de paiement cède la place au suivant. */
+    /**
+     * Un renouvellement abandonné en cours de paiement cède la place au suivant.
+     *
+     * La passerelle est interrogée d'abord : le client a pu payer puis fermer
+     * son navigateur, et payerait alors deux fois.
+     */
     public function remplacerRenouvellementAbandonne(Domaine $domaine): void
     {
         CommandeDomaine::where('domaine_id', $domaine->id)
             ->where('type', 'renouvellement')->where('statut', 'paiement_attente')->get()
-            ->each(fn ($c) => $this->annuler($c, 'Remplacée par une nouvelle commande.'));
+            ->each(function (CommandeDomaine $c) {
+                if ($c->mode_paiement === 'api' && $c->paiement?->statut === 'en_attente') {
+                    rescue(fn () => $this->paiements->verifier($c->paiement));
+                }
+
+                if ($c->refresh()->statut !== 'paiement_attente' || $c->paiement?->refresh()->statut === 'verification') {
+                    throw new \DomainException('Votre paiement précédent est déjà en cours de traitement pour ce domaine.');
+                }
+
+                $this->annuler($c, 'Remplacée par une nouvelle commande.');
+            });
     }
 
     private function facturer(CommandeDomaine $commande): Invoice
@@ -288,7 +327,7 @@ class CommandesDomaine
             'fichier' => $fichier->store('preuves-paiement'),
             'fichier_nom_origine' => $fichier->getClientOriginalName(),
             'fichier_taille' => $fichier->getSize(),
-            'fichier_mime' => $fichier->getClientMimeType(),
+            'fichier_mime' => $fichier->getMimeType(),
             'ip' => $commande->ip,
         ]);
     }

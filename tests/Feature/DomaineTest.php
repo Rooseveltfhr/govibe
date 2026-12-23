@@ -648,7 +648,41 @@ class DomaineTest extends TestCase
         $this->api->pannes = [];
         $this->api->domaines = [];
         $this->artisan('domaines:synchroniser');
+        $this->artisan('domaines:synchroniser');
+        $this->assertSame('actif', $d->refresh()->statut);
+        $this->artisan('domaines:synchroniser');
         $this->assertSame('sorti', $d->refresh()->statut);
+
+        // Retrouvé plus tard : il revient de lui-même.
+        $this->api->domaines[$d->nom] = ['domainName' => $d->nom, 'expireDate' => now()->addYear()->toIso8601ZuluString()];
+        $this->artisan('domaines:synchroniser');
+        $this->assertSame('actif', $d->refresh()->statut);
+    }
+
+    public function test_une_mauvaise_cle_ne_retire_pas_tous_les_domaines(): void
+    {
+        $d = $this->domaineLivre();
+        foreach (range(1, 5) as $i) {
+            Domaine::create(['nom' => "sit{$i}.com"] + $d->only('extension', 'client_id', 'registraire_id', 'environnement'));
+        }
+        $this->api->domaines = [];
+        for ($i = 0; $i < 4; $i++) {
+            $this->artisan('domaines:synchroniser');
+        }
+        $this->assertSame(6, Domaine::geres()->count());
+        $this->assertTrue(OutboundMessage::where('subject', 'like', 'Domaines introuvables%')->exists());
+    }
+
+    public function test_un_domaine_illisible_ne_bloque_pas_les_suivants(): void
+    {
+        $d = $this->domaineLivre();
+        $d->update(['synchronise_le' => now()->subDay()]);
+        $autre = Domaine::create(['nom' => 'lot.com', 'synchronise_le' => now()->subHour()] + $d->only('extension', 'client_id', 'registraire_id', 'environnement'));
+        $this->api->domaines['lot.com'] = ['domainName' => 'lot.com', 'expireDate' => now()->addYears(3)->toIso8601ZuluString()];
+        $this->api->pannes = ['/domains\/boulanjriayiti/' => 403];
+        $this->artisan('domaines:synchroniser');
+        $this->assertNotNull($autre->refresh()->expire_le);
+        $this->assertTrue($d->refresh()->synchronise_le->isToday());
     }
 
     public function test_une_commande_automatique_jamais_reglee_expire(): void
@@ -762,5 +796,174 @@ class DomaineTest extends TestCase
         app(CommandesDomaine::class)->passer('enregistrement', $c->nom, $t,
             PasserellePaiement::where('code', 'natcash')->first(),
             ['nom_complet' => 'M', 'email' => 'm@exemple.ht', 'whatsapp' => '+50937124455']);
+    }
+
+    // ── Régressions de la revue de code ──────────────────
+
+    public function test_un_paiement_confirme_mais_reste_en_arriere_est_repris(): void
+    {
+        $this->ouvrirLaVente();
+        $c = $this->commander();
+        $c->update(['mode_paiement' => 'api']);
+        $c->paiement->forceFill(['statut' => 'reussi', 'paye_le' => now()])->save();
+        $this->travel(80)->hours();
+        $this->artisan('domaines:suivre');
+        $this->assertSame('livree', $c->refresh()->statut);
+    }
+
+    public function test_un_renouvellement_deja_paye_n_est_pas_remplace(): void
+    {
+        $d = $this->domaineLivre();
+        $this->actingAs($this->compte(), 'client');
+        $this->renouveler($d);
+        $c = CommandeDomaine::where('type', 'renouvellement')->sole();
+        $c->update(['mode_paiement' => 'api', 'preuve_paiement_id' => null]);
+        $c->paiement->forceFill(['statut' => 'verification'])->save();
+
+        $this->renouveler($d)->assertSessionHasErrors('renouvellement');
+        $this->assertSame('paiement_attente', $c->refresh()->statut);
+
+        $c->paiement->forceFill(['statut' => 'en_attente'])->save();
+        $this->renouveler($d)->assertSessionHasNoErrors();
+        $this->assertSame('annulee', $c->refresh()->statut);
+    }
+
+    public function test_un_tiers_n_empeche_pas_le_titulaire_de_renouveler(): void
+    {
+        $d = $this->domaineLivre();
+        $this->post('/domaines/commande', $this->formulaire(['type' => 'transfert', 'code_transfert' => 'x', 'email' => 'voizen@exemple.ht']))
+            ->assertSessionHasErrors('nom');
+        $this->assertSame(1, CommandeDomaine::count());
+
+        // Même si une telle commande existait déjà.
+        $fausse = CommandeDomaine::first()->replicate(['uuid', 'domaine_id']);
+        $fausse->fill(['reference' => 'ND-FAUSSE', 'type' => 'transfert', 'statut' => 'paiement_attente'])->save();
+        $fausse->paiement->forceFill(['statut' => 'initie'])->save();
+        $this->actingAs($this->compte(), 'client');
+        $this->renouveler($d)->assertSessionHasNoErrors();
+    }
+
+    public function test_une_preuve_deguisee_en_page_web_ne_s_execute_pas(): void
+    {
+        $this->ouvrirLaVente();
+        $image = UploadedFile::fake()->image('r.jpg');
+        $jpeg = file_get_contents($image->getRealPath()).'<script>alert(1)</script>';
+        $chemin = tempnam(sys_get_temp_dir(), 'pr');
+        file_put_contents($chemin, $jpeg);
+        $c = $this->commander(['preuve' => new UploadedFile($chemin, 'recu.jpg', 'text/html', null, true)]);
+        $this->assertSame('image/jpeg', $c->preuve->fichier_mime);
+
+        $c->preuve->update(['fichier_mime' => 'text/html']);
+        $r = $this->actingAs($this->admin())->get(route('erp.preuves.fichier', $c->preuve))->assertOk();
+        $this->assertStringStartsWith('application/octet-stream', $r->headers->get('Content-Type'));
+        $this->assertStringStartsWith('attachment', $r->headers->get('Content-Disposition'));
+    }
+
+    public function test_un_code_de_transfert_refuse_se_corrige(): void
+    {
+        $this->ouvrirLaVente();
+        $c = $this->payer($this->commander(['nom' => 'ansyen.com', 'type' => 'transfert', 'code_transfert' => 'move']));
+        $this->api->transferts['ansyen.com'] = 'pending_new_auth_code';
+        $this->artisan('domaines:suivre');
+        $this->assertSame('a_verifier', $c->refresh()->statut);
+
+        $this->actingAs($this->admin());
+        $this->post(route('erp.domaines.relancer', $c));
+        $this->assertSame('a_verifier', $c->refresh()->statut, 'Un transfert refusé n\'est pas annoncé comme lancé.');
+        $this->assertCount(1, $this->api->achats);
+
+        $this->post(route('erp.domaines.relancer', $c), ['achat_exclu' => '1', 'code_transfert' => 'bon-code']);
+        $this->assertSame('transfert_en_cours', $c->refresh()->statut);
+        Http::assertSent(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/transfers') && $r['authCode'] === 'bon-code');
+    }
+
+    public function test_un_transfert_oublie_revient_a_l_equipe(): void
+    {
+        $this->ouvrirLaVente();
+        $nouveau = fn (string $nom) => $this->payer($this->commander(['nom' => $nom, 'type' => 'transfert', 'code_transfert' => 'x']));
+        $perdu = $nouveau('pedi.com');
+        $long = $nouveau('long.com');
+        unset($this->api->transferts['pedi.com']);
+        $this->artisan('domaines:suivre');
+        $this->assertSame('transfert_en_cours', $perdu->refresh()->statut);
+        $this->travel(2)->days();
+        $this->artisan('domaines:suivre');
+        $this->assertSame('a_verifier', $perdu->refresh()->statut);
+        $this->travel(20)->days();
+        $this->artisan('domaines:suivre');
+        $this->assertSame('a_verifier', $long->refresh()->statut);
+
+        $mode = $nouveau('mod.com');
+        Registraire::first()->update(['environnement' => 'test']);
+        $this->artisan('domaines:suivre');
+        $this->assertSame('a_verifier', $mode->refresh()->statut);
+    }
+
+    public function test_un_achat_fait_a_la_main_se_livre(): void
+    {
+        $this->ouvrirLaVente();
+        $c = $this->commander();
+        $this->api->premium = true;
+        $this->payer($c);
+        $this->assertSame('a_verifier', $c->refresh()->statut);
+        $this->actingAs($this->admin());
+        $this->post(route('erp.domaines.rattacher', $c))->assertSessionHasErrors('commande');
+
+        $this->api->domaines[$c->nom] = ['domainName' => $c->nom, 'expireDate' => now()->addYear()->toIso8601ZuluString()];
+        $this->post(route('erp.domaines.rattacher', $c))->assertSessionHasNoErrors();
+        $this->assertSame('livree', $c->refresh()->statut);
+        $this->assertSame([], $this->api->achats);
+
+        // Renouvellement premium : livré seulement si l'échéance a bougé.
+        $d = $c->domaine;
+        $this->actingAs($this->compte(), 'client');
+        $this->renouveler($d);
+        $r = $this->payer(CommandeDomaine::where('type', 'renouvellement')->sole());
+        $this->actingAs($this->admin())->post(route('erp.domaines.rattacher', $r))->assertSessionHasErrors('commande');
+        $this->api->domaines[$c->nom]['expireDate'] = now()->addYears(2)->toIso8601ZuluString();
+        $this->post(route('erp.domaines.rattacher', $r))->assertSessionHasNoErrors();
+        $this->assertSame('livree', $r->refresh()->statut);
+    }
+
+    public function test_un_telephone_sans_indicatif_n_est_pas_devine(): void
+    {
+        $this->ouvrirLaVente();
+        $this->post('/domaines/commande', $this->formulaire(['pays' => 'FR', 'telephone' => '612345678']))->assertSessionHasErrors('telephone');
+        $this->assertSame('+13055551234', $this->commander(['pays' => 'US', 'telephone' => '(305) 555-1234'])->whatsapp);
+        $this->assertSame('+33612345678', $this->commander(['nom' => 'b2.com', 'pays' => 'FR', 'telephone' => '00 33 6 12 34 56 78'])->whatsapp);
+    }
+
+    public function test_un_domaine_de_test_ne_bloque_pas_la_vente_reelle(): void
+    {
+        $d = $this->domaineLivre();
+        $d->update(['environnement' => 'test', 'expire_le' => now()->addDays(5)]);
+        CommandeDomaine::query()->update(['environnement' => 'test']);
+        $this->api->domaines = [];
+        $this->artisan('domaines:rappels');
+        $this->assertFalse(OutboundMessage::where('context_type', 'domaine')->exists());
+
+        $c = $this->payer($this->commander(['email' => 'lot@exemple.ht']));
+        $this->assertSame('livree', $c->statut, (string) $c->motif);
+        $this->assertSame('production', $d->refresh()->environnement);
+        $this->assertSame($c->client_id, $d->client_id);
+    }
+
+    public function test_un_client_avec_domaine_ne_se_supprime_pas(): void
+    {
+        $d = $this->domaineLivre();
+        $this->actingAs($this->admin())->delete(route('erp.crm.clients.destroy', $d->client))->assertSessionHas('error');
+        $this->assertModelExists($d->client);
+    }
+
+    public function test_les_secrets_ne_passent_pas_par_la_session(): void
+    {
+        $d = $this->domaineLivre();
+        $this->post('/domaines/commande', $this->formulaire(['type' => 'transfert', 'nom' => 'z.com', 'code_transfert' => 'EPP-sekre', 'ville' => '']));
+        $this->assertArrayNotHasKey('code_transfert', session()->getOldInput());
+
+        $this->actingAs($this->compte(), 'client');
+        $this->api->pannes = ['/:unlock/' => 503];
+        $this->post(route('portail.domaines.partir', $d), ['mot_de_passe' => 'MotDePasse2026'])->assertSessionHasErrors('action');
+        $this->assertArrayNotHasKey('mot_de_passe', session()->getOldInput());
     }
 }

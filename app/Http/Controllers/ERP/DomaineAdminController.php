@@ -11,6 +11,7 @@ use App\Models\Registraire;
 use App\Models\TarifDomaine;
 use App\Services\Domaines\CommandesDomaine;
 use App\Services\Domaines\CoutsDomaine;
+use App\Services\Domaines\ExecutionDomaine;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -55,9 +56,21 @@ class DomaineAdminController extends Controller
 
     public function relancer(Request $request, CommandeDomaine $commande)
     {
+        $valide = $request->validate(['code_transfert' => 'nullable|string|max:255']);
+
         return $this->tenter(
-            fn () => $this->commandes->relancer($commande, $request->user()->id, $request->boolean('achat_exclu')),
+            fn () => $this->commandes->relancer($commande, $request->user()->id,
+                $request->boolean('achat_exclu'), $valide['code_transfert'] ?? null),
             'Commande relancée.',
+        );
+    }
+
+    /** L'achat a été fait à la main chez le registraire. */
+    public function rattacher(Request $request, CommandeDomaine $commande, ExecutionDomaine $execution)
+    {
+        return $this->tenter(
+            fn () => $execution->rattacher($commande, $request->user()->id),
+            'Commande livrée.',
         );
     }
 

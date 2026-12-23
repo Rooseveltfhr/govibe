@@ -383,7 +383,7 @@ class CommandeAbonnementController extends Controller
             'fichier' => $chemin,
             'fichier_nom_origine' => $fichier->getClientOriginalName(),
             'fichier_taille' => $fichier->getSize(),
-            'fichier_mime' => $fichier->getClientMimeType(),
+            'fichier_mime' => $fichier->getMimeType(),
             'ip' => $request->ip(),
         ]);
     }

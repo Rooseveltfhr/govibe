@@ -6,6 +6,7 @@ use App\Domaines\NomDomaine;
 use App\Domaines\Registraires\RegistraireException;
 use App\Http\Controllers\Concerns\PaieUneCommandeDomaine;
 use App\Models\CommandeDomaine;
+use App\Models\Domaine;
 use App\Models\TarifDomaine;
 use App\Services\Domaines\CommandesDomaine;
 use App\Services\Domaines\RechercheDomaine;
@@ -101,6 +102,9 @@ class DomaineController extends Controller
                     'nom' => 'La disponibilité ne peut pas être vérifiée en ce moment. Réessayez dans quelques minutes.',
                 ]);
             }
+        } elseif (Domaine::occupant($tarif->registraire->environnement)->where('nom', (string) $nom)->exists()) {
+            return back()->withInput($request->except('code_transfert'))
+                ->withErrors(['nom' => 'Ce domaine est déjà géré par GOVIBE. Renouvelez-le depuis votre espace client.']);
         } elseif (CommandeDomaine::reservantes()->where('nom', (string) $nom)->exists()) {
             return back()->withInput($request->except('code_transfert'))
                 ->withErrors(['nom' => 'Une demande est déjà en cours pour ce domaine.']);
@@ -169,16 +173,26 @@ class DomaineController extends Controller
         return [$type, $nom, $nom ? $tarifs[$nom->extension] : null];
     }
 
-    /** « 3700 0000 » saisi en Haïti devient +50937000000. */
+    /**
+     * « 3700 0000 » saisi en Haïti devient +50937000000.
+     *
+     * Hors des cas certains, un numéro sans indicatif est rendu tel quel et
+     * refusé : lui ajouter « + » en ferait un numéro valide d'un autre pays,
+     * transmis au registre comme contact officiel du titulaire.
+     */
     private function telephone(Request $request): string
     {
         $chiffres = preg_replace('/\D+/', '', $this->texte($request, 'telephone', 40));
 
-        if (strlen($chiffres) === 8 && $request->input('pays') === 'HT') {
-            $chiffres = '509'.$chiffres;
-        }
+        $international = str_starts_with(ltrim($this->texte($request, 'telephone', 40), ' ('), '+') || str_starts_with($chiffres, '00');
 
-        return $chiffres === '' ? '' : '+'.preg_replace('/^00/', '', $chiffres);
+        return match (true) {
+            $international => '+'.preg_replace('/^00/', '', $chiffres),
+            strlen($chiffres) === 8 && $request->input('pays') === 'HT' => '+509'.$chiffres,
+            strlen($chiffres) === 11 && str_starts_with($chiffres, '509') => '+'.$chiffres,
+            strlen($chiffres) === 10 && in_array($request->input('pays'), config('domaines.pays_indicatif_1'), true) => '+1'.$chiffres,
+            default => $chiffres,
+        };
     }
 
     private function whatsapp(): string

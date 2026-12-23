@@ -481,6 +481,7 @@ Route::prefix('erp')->name('erp.')->group(function () {
             Route::post('/registraires/{registraire}/actualiser', [DomaineAdminController::class, 'actualiser'])->name('registraires.actualiser');
             Route::get('/commandes/{commande}', [DomaineAdminController::class, 'commande'])->name('commande');
             Route::post('/commandes/{commande}/relancer', [DomaineAdminController::class, 'relancer'])->name('relancer');
+            Route::post('/commandes/{commande}/rattacher', [DomaineAdminController::class, 'rattacher'])->name('rattacher');
             Route::post('/commandes/{commande}/annuler', [DomaineAdminController::class, 'annuler'])->name('annuler');
         });
 

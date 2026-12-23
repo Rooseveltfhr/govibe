@@ -47,7 +47,7 @@ class RechercheDomaine
                 'erreur' => 'La vérification est indisponible pour le moment. Réessayez dans quelques minutes.'];
         }
 
-        $pris = $this->dejaPris($noms->map(fn ($n) => (string) $n)->all());
+        $pris = $this->dejaPris($noms->map(fn ($n) => (string) $n)->all(), $tarifs->first()->registraire->environnement);
 
         return [
             'demande' => $exact ? (string) $exact : null,
@@ -64,7 +64,7 @@ class RechercheDomaine
     /** Ce nom précis peut-il être commandé maintenant ? Lève RegistraireException. */
     public function estCommandable(NomDomaine $nom, TarifDomaine $tarif): bool
     {
-        if ($this->dejaPris([(string) $nom]) !== []) {
+        if ($this->dejaPris([(string) $nom], $tarif->registraire->environnement) !== []) {
             return false;
         }
 
@@ -90,10 +90,10 @@ class RechercheDomaine
      * @param  array<int, string>  $noms
      * @return array<int, string>
      */
-    private function dejaPris(array $noms): array
+    private function dejaPris(array $noms, string $environnement): array
     {
-        return Domaine::geres()->whereIn('nom', $noms)->pluck('nom')
-            ->merge(CommandeDomaine::reservantes()->whereIn('nom', $noms)->pluck('nom'))
+        return Domaine::occupant($environnement)->whereIn('nom', $noms)->pluck('nom')
+            ->merge(CommandeDomaine::reservantes()->where('environnement', $environnement)->whereIn('nom', $noms)->pluck('nom'))
             ->unique()->values()->all();
     }
 

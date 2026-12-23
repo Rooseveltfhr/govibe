@@ -72,6 +72,20 @@ class AlerteDomaine
         ]);
     }
 
+    public function absencesMassives(Registraire $r, int $absents, int $lus): void
+    {
+        $this->equipe("Domaines introuvables chez {$r->nom}", [
+            "{$absents} domaines sur {$lus} sont introuvables dans le compte {$r->nom}. Les clés API sont peut-être celles d'un autre compte. Aucun domaine n'a été retiré.",
+        ]);
+    }
+
+    public function domaineSorti(Domaine $d): void
+    {
+        $this->equipe("{$d->nom} n'est plus dans le compte", [
+            "{$d->nom} est introuvable chez {$d->registraire->nom} depuis trois lectures. Il a été transféré ailleurs ou perdu : ses rappels sont arrêtés.",
+        ]);
+    }
+
     public function soldeBas(Registraire $r): void
     {
         $this->equipe("Solde bas chez {$r->nom}", [

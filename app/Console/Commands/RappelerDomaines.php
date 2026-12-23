@@ -19,6 +19,7 @@ class RappelerDomaines extends Command
         $envoyes = 0;
 
         Domaine::geres()->with('client')
+            ->where('environnement', 'production')
             ->where('expire_le', '>', now())
             ->where('expire_le', '<=', now()->addDays($seuils->max() + 1))
             ->chunkById(200, function ($lot) use ($seuils, $alertes, &$envoyes) {

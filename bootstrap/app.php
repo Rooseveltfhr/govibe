@@ -1,5 +1,10 @@
 <?php
 
+use App\Http\Middleware\AdminMiddleware;
+use App\Http\Middleware\AuthentifieClient;
+use App\Http\Middleware\DomaineApplication;
+use App\Http\Middleware\EntetesSecurite;
+use App\Http\Middleware\ERPMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -17,20 +22,23 @@ return Application::configure(basePath: dirname(__DIR__))
         // sur le domaine applicatif — ne peut se poser qu'ici. Posé en tête,
         // il tranche avant que la session ne soit ouverte.
         $middleware->web(prepend: [
-            \App\Http\Middleware\DomaineApplication::class,
+            DomaineApplication::class,
         ]);
 
         $middleware->web(append: [
-            \App\Http\Middleware\EntetesSecurite::class,
+            EntetesSecurite::class,
         ]);
 
         $middleware->alias([
-            'admin'  => \App\Http\Middleware\AdminMiddleware::class,
-            'erp'    => \App\Http\Middleware\ERPMiddleware::class,
-            'client' => \App\Http\Middleware\AuthentifieClient::class,
+            'admin' => AdminMiddleware::class,
+            'erp' => ERPMiddleware::class,
+            'client' => AuthentifieClient::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Jamais recopiés dans la session après une erreur de formulaire.
+        $exceptions->dontFlash(['mot_de_passe', 'code_transfert']);
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );

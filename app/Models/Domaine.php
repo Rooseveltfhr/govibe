@@ -16,7 +16,7 @@ class Domaine extends Model
 
     protected $fillable = [
         'uuid', 'nom', 'extension', 'client_id', 'registraire_id', 'environnement',
-        'statut', 'expire_le', 'serveurs', 'verrouille', 'dernier_rappel', 'synchronise_le',
+        'statut', 'expire_le', 'serveurs', 'verrouille', 'dernier_rappel', 'synchronise_le', 'absences',
     ];
 
     protected $casts = [
@@ -63,6 +63,15 @@ class Domaine extends Model
         return $q->where('statut', 'actif');
     }
 
+    /**
+     * Domaines qui empêchent une commande passée dans ce mode. Un domaine de
+     * test n'existe pas : il ne bloque jamais une vraie vente.
+     */
+    public function scopeOccupant(Builder $q, string $environnement): Builder
+    {
+        return $q->where('statut', 'actif')->whereIn('environnement', ['production', $environnement]);
+    }
+
     public function estExpire(): bool
     {
         return $this->expire_le !== null && $this->expire_le->isPast();
@@ -97,6 +106,7 @@ class Domaine extends Model
             'serveurs' => $info->serveurs,
             'verrouille' => $info->verrouille,
             'synchronise_le' => now(),
+            'absences' => 0,
         ])->save();
     }
 

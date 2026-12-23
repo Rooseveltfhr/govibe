@@ -63,6 +63,8 @@ return new class extends Migration
             $table->boolean('verrouille')->default(true);
             $table->unsignedSmallInteger('dernier_rappel')->nullable();
             $table->timestamp('synchronise_le')->nullable();
+            // Lectures de suite où le registraire ne connaît plus le domaine.
+            $table->unsignedTinyInteger('absences')->default(0);
             $table->timestamps();
 
             $table->index(['client_id', 'statut']);

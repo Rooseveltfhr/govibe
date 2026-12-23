@@ -52,11 +52,21 @@ class PreuvePaiementAdminController extends Controller
     {
         abort_if(! $preuve->fichier || ! Storage::exists($preuve->fichier), 404);
 
+        // Le type enregistré a pu être choisi par l'expéditeur : servi tel quel,
+        // un « text/html » ferait exécuter son script dans la session de
+        // l'agent. Seuls les types affichables sans risque s'ouvrent en ligne.
+        $affichable = in_array($preuve->fichier_mime, [
+            'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf',
+        ], true);
+
         return Storage::response(
             $preuve->fichier,
             $preuve->fichier_nom_origine ?: basename($preuve->fichier),
-            ['Content-Type' => $preuve->fichier_mime ?: 'application/octet-stream'],
-            'inline'
+            [
+                'Content-Type' => $affichable ? $preuve->fichier_mime : 'application/octet-stream',
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+            $affichable ? 'inline' : 'attachment'
         );
     }
 

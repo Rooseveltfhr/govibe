@@ -50,6 +50,12 @@ return [
     */
     'extensions_exclues' => ['ai'],
 
+    /* Pays du plan de numérotation nord-américain : indicatif 1, dix chiffres. */
+    'pays_indicatif_1' => ['US', 'CA', 'DO', 'PR', 'BS', 'JM', 'BB', 'TT', 'TC'],
+
+    /* Un transfert plus long que cela est confié à l'équipe. */
+    'transfert_jours_max' => 21,
+
     /* Pays proposés pour le titulaire (ISO 3166-1 alpha-2). */
     'pays' => [
         'HT' => 'Haïti', 'DO' => 'République dominicaine', 'US' => 'États-Unis', 'CA' => 'Canada',
