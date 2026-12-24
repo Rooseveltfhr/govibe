@@ -270,7 +270,7 @@
         try { $revendeur = \Modules\Tagtoa\App\Models\Stand\Reseller::forBusiness(\Modules\Tagtoa\App\Support\Tenant::id()); }
         catch (\Throwable $e) { $revendeur = null; }
         $isSuper = false;
-        try { $isSuper = $u && method_exists($u, 'hasRole') && $u->hasRole('super_admin'); } catch (\Throwable $e) { $isSuper = false; }
+        $isSuper = \Modules\Tagtoa\App\Support\Host::isSuperAdmin($u);
     @endphp
 
     <div class="scrim" id="scrim" hidden></div>

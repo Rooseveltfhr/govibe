@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Tagtoa\App\Models\Host\HostVcard;
 use Modules\Tagtoa\App\Support\Host;
 use Modules\Tagtoa\App\Support\Tenant;
+use Modules\Tagtoa\Tests\Support\HostCoupling;
 use Modules\Tagtoa\Tests\TestCase;
 
 class HostSeamTest extends TestCase
@@ -59,14 +60,6 @@ class HostSeamTest extends TestCase
         $this->assertFalse(Host::isSuperAdmin($casse), 'Rôles indisponibles : comportement sûr, pas de lien vers le panneau.');
     }
 
-    public function test_the_hub_shows_the_platform_panel_link_only_to_the_super_admin(): void
-    {
-        // Même garde qu'avant S-0 : le lien « panneau plateforme » dépend de Host::isSuperAdmin().
-        $src = file_get_contents(__DIR__.'/../../app/Http/Controllers/Hub/HubController.php');
-        $this->assertStringContainsString('Host::isSuperAdmin()', $src);
-        $this->assertStringNotContainsString("hasRole('super_admin')", $src);
-    }
-
     public function test_the_vcard_class_falls_back_to_the_read_only_module_model_when_the_host_has_none(): void
     {
         $this->assertFalse(class_exists(\App\Models\Vcard::class), 'Hors Biztap, la classe de l\'hôte n\'existe pas.');
@@ -108,50 +101,127 @@ class HostSeamTest extends TestCase
         }
     }
 
-    /* ---------- (2) le garde : plus aucune référence directe à l'hôte ailleurs ---------- */
+    /* ---------- (2) le garde : plus aucune NOUVELLE référence à l'hôte ---------- */
 
-    /** Fichiers autorisés à toucher l'hôte (la porte, son modèle de repli, et l'amorce des vues d'authentification de l'hôte). */
-    private const ALLOWED = [
-        'app/Support/Host.php',
-        'app/Models/Host/HostVcard.php',
-    ];
-
-    public function test_no_file_outside_the_door_references_the_host_directly(): void
+    private function racine(): string
     {
-        $racine = realpath(__DIR__.'/../..');
-        $interdits = [
-            'App\\Models\\Vcard'   => 'Utiliser Host::vcardClass() / Host::vcards().',
-            'getLogInTenantId('    => 'Utiliser Host::accountId().',
-            'getLogInUser('        => 'Utiliser Host::user().',
-            "hasRole('super_admin" => 'Utiliser Host::isSuperAdmin().',
-        ];
-        $fautes = [];
-        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($racine.'/app', \FilesystemIterator::SKIP_DOTS));
-        foreach ($it as $f) {
-            if ($f->getExtension() !== 'php') {
-                continue;
-            }
-            $rel = str_replace($racine.'/', '', $f->getPathname());
-            if (in_array($rel, self::ALLOWED, true)) {
-                continue;
-            }
-            $src = file_get_contents($f->getPathname());
-            foreach ($interdits as $motif => $remede) {
-                if (str_contains($src, $motif)) {
-                    $fautes[] = "$rel contient « $motif » — $remede";
+        return realpath(__DIR__.'/../..');
+    }
+
+    public function test_the_strict_host_references_exist_only_inside_the_door(): void
+    {
+        $trouve = HostCoupling::scan($this->racine());
+
+        foreach (HostCoupling::STRICT as $cle) {
+            $this->assertSame([], $trouve[$cle] ?? [], "« $cle » : référence directe à l'hôte hors de Support\\Host — passer par la porte.");
+        }
+    }
+
+    public function test_the_known_coupling_to_the_host_can_shrink_but_never_grow(): void
+    {
+        $connu = json_decode((string) file_get_contents(__DIR__.'/../fixtures/host-coupling.json'), true);
+        $actuel = HostCoupling::scan($this->racine());
+
+        $diff = [];
+        foreach (array_unique(array_merge(array_keys($connu), array_keys($actuel))) as $cle) {
+            foreach (array_unique(array_merge(array_keys($connu[$cle] ?? []), array_keys($actuel[$cle] ?? []))) as $fichier) {
+                $avant = $connu[$cle][$fichier] ?? 0;
+                $apres = $actuel[$cle][$fichier] ?? 0;
+                if ($apres > $avant) {
+                    $diff[] = "NOUVELLE dépendance « $cle » dans $fichier ($avant → $apres) : passer par Support\\Host.";
+                } elseif ($apres < $avant) {
+                    $diff[] = "Dépendance « $cle » réduite dans $fichier ($avant → $apres) : bravo — mettre à jour tests/fixtures/host-coupling.json.";
                 }
             }
         }
 
-        $this->assertSame([], $fautes, "Référence directe à l'hôte hors de Support\\Host :\n".implode("\n", $fautes));
+        $this->assertSame([], $diff, "Le couplage à l'hôte a changé :\n".implode("\n", $diff));
     }
 
-    public function test_the_guard_really_detects_a_violation(): void
+    public function test_the_scanner_catches_every_form_of_direct_reference(): void
     {
-        // Preuve que le garde n'est pas aveugle : le motif interdit est bien présent dans la porte elle-même.
-        $porte = file_get_contents(__DIR__.'/../../app/Support/Host.php');
-        $this->assertStringContainsString('getLogInTenantId(', $porte);
-        $this->assertStringContainsString('App\\Models\\Vcard', $porte);
+        $dir = sys_get_temp_dir().'/tagtoa-host-'.bin2hex(random_bytes(4));
+        mkdir($dir.'/app', 0777, true);
+        mkdir($dir.'/resources/views', 0777, true);
+        mkdir($dir.'/routes', 0777, true);
+        file_put_contents($dir.'/app/A.php', "<?php\nuse App\\Models\\Vcard as V;\n\$x = \\App\\Models\\Vcard::class; \$y = 'App\\\\Models\\\\Vcard'; getLogInUser(); \$u->hasRole(\"admin\"); \$u->hasRole('super_admin');\n");
+        file_put_contents($dir.'/resources/views/b.blade.php', "@role('admin') x @endrole {{ route('login') }} {{ route(\"logout\") }} @include('layouts.menu')");
+        file_put_contents($dir.'/routes/web.php', "<?php Route::middleware(['auth', 'valid.user', 'role:super_admin', 'multi_tenant'])->group(fn() => 1);");
+        file_put_contents($dir.'/app/Clean.php', "<?php // rien d'interdit ici\n\$a = Host::vcards();");
+
+        try {
+            $r = HostCoupling::scan($dir);
+        } finally {
+            (new \Symfony\Component\Process\Process(['rm', '-rf', $dir]))->run();
+        }
+
+        $this->assertSame(['app/A.php' => 3], $r['vcard'], 'alias, \\App\\…, chaîne à double antislash : trois formes');
+        $this->assertSame(['app/A.php' => 1], $r['host-login-helper']);
+        $this->assertSame(2, $r['role-check']['app/A.php'], 'hasRole avec N\'IMPORTE quel rôle et n\'importe quels guillemets');
+        $this->assertSame(1, $r['role-check']['resources/views/b.blade.php'], '@role');
+        $this->assertSame(['resources/views/b.blade.php' => 2], $r['host-auth-routes'], 'guillemets simples ET doubles');
+        $this->assertSame(['routes/web.php' => 3], $r['host-middleware']);
+        $this->assertSame(['resources/views/b.blade.php' => 1], $r['host-layout']);
+        $this->assertArrayNotHasKey('app/Clean.php', array_merge(...array_values($r)), 'Un fichier propre n\'est pas signalé.');
+    }
+
+    public function test_the_door_itself_is_exempt_from_the_scan(): void
+    {
+        $avecPorte = HostCoupling::scan($this->racine(), ['app'], []);   // sans exemption : la porte DOIT apparaître
+        $this->assertArrayHasKey('app/Support/Host.php', $avecPorte['vcard'] ?? [], 'La porte contient bien les références qu\'elle centralise.');
+        $this->assertArrayHasKey('app/Support/Host.php', $avecPorte['host-login-helper'] ?? []);
+    }
+
+    /* ---------- (3) le repli HostVcard : lecture seule ET cloisonné ---------- */
+
+    public function test_the_fallback_returns_nothing_without_a_business_and_only_its_own_cards_with_one(): void
+    {
+        $this->createVcardsTable();
+        \Illuminate\Support\Facades\DB::table('vcards')->insert([
+            ['name' => 'Rose', 'tenant_id' => 't-1'], ['name' => 'Paul', 'tenant_id' => 't-2'], ['name' => 'Orpheline', 'tenant_id' => null],
+        ]);
+
+        Tenant::flush();
+        $this->assertSame(0, HostVcard::query()->count(), 'Aucun commerce courant : RIEN (jamais « toutes les cartes », ni les cartes sans commerce).');
+        $this->assertSame(0, HostVcard::all()->count());
+
+        $this->be(new GenericUser(['id' => 1, 'tenant_id' => 't-1']));
+        Tenant::flush();
+        $this->assertSame(['Rose'], HostVcard::all()->pluck('name')->all(), 'HostVcard::all() lui-même ne montre que le commerce courant.');
+    }
+
+    public function test_the_fallback_refuses_mass_update_and_delete_too(): void
+    {
+        $this->createVcardsTable();
+        \Illuminate\Support\Facades\DB::table('vcards')->insert(['name' => 'Rose', 'tenant_id' => 't-1']);
+        $this->be(new GenericUser(['id' => 1, 'tenant_id' => 't-1']));
+        Tenant::flush();
+
+        // En masse : on REFUSE bruyamment (une exception), on ne « réussit » pas sur zéro ligne.
+        foreach ([
+            'update'      => fn () => HostVcard::query()->update(['name' => 'X']),
+            'delete'      => fn () => HostVcard::query()->delete(),
+            'forceDelete' => fn () => HostVcard::query()->forceDelete(),
+            'increment'   => fn () => HostVcard::query()->increment('id'),
+        ] as $nom => $ecriture) {
+            try {
+                $ecriture();
+                $this->fail("$nom en masse aurait dû être refusé.");
+            } catch (\LogicException $e) {
+                $this->assertStringContainsString('lecture seule', $e->getMessage(), $nom);
+            }
+        }
+
+        // Par instance : refus silencieux (save() = false) ou assignation interdite.
+        $this->assertFalse(HostVcard::query()->first()->delete());
+        try {
+            HostVcard::query()->first()->update(['name' => 'X']);
+            $this->fail('update par instance aurait dû être refusé.');
+        } catch (\Illuminate\Database\Eloquent\MassAssignmentException) {
+            $this->addToAssertionCount(1);
+        }
+        $this->assertSame('Rose', \Illuminate\Support\Facades\DB::table('vcards')->value('name'), 'La carte de l\'hôte est intacte.');
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('vcards')->count());
     }
 
     private function createVcardsTable(): void
