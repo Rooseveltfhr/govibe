@@ -19,6 +19,13 @@ jobs:
       - name: Tester les sites
         run: |
           for d in govibeht.com rooseveltforestal.com tagtoa.com; do
+            for ns in cdns1 cdns2 cdns3; do
+              out=$(dig @"$ns.interserver.net" "$d" A +norecurse +time=5 +tries=1)
+              st=$(printf '%s' "$out" | grep -oP '(?<=status: )[A-Z]+' | head -1)
+              a=$(dig @"$ns.interserver.net" "$d" A +short +norecurse +time=5 +tries=1 | tr '\n' ' ')
+              case "$a" in "") a="rien" ;; *"$NEW_IP"*) a="nouveau VPS" ;; esac
+              echo "RESULT $d @$ns: ${st:-pas de réponse} | A: $a"
+            done
             for h in "$d" "www.$d"; do
               ips=$(dig +short A "$h" | grep -E '^[0-9.]+$' | tr '\n' ' ')
               case " $ips" in
