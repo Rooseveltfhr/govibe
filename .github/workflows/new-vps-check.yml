@@ -92,6 +92,17 @@ jobs:
           [ -d /usr/local/psa ] && panel=Plesk
           echo "$panel"
 
+          echo "== Sites prévus (noms déjà publics dans ce dépôt) =="
+          for d in govibeht.com rooseveltforestal.com tagtoa.com; do
+            r="$HOME/domains/$d"
+            if [ -d "$r/public_html" ]; then
+              echo "$d : créé, $(find "$r/public_html" -mindepth 1 -maxdepth 1 | wc -l) élément(s) dans public_html"
+            else
+              echo "$d : pas encore créé"
+            fi
+          done
+          if have composer; then echo "composer : présent"; else echo "composer : absent"; fi
+
           echo "== Port 25 sortant (envoi d'e-mails) =="
           if timeout 8 bash -c 'exec 3<>/dev/tcp/gmail-smtp-in.l.google.com/25' 2> /dev/null; then
             echo "ouvert"
