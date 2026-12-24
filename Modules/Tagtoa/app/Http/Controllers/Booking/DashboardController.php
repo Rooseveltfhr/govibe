@@ -3,7 +3,6 @@
 namespace Modules\Tagtoa\App\Http\Controllers\Booking;
 
 use App\Http\Controllers\Controller;
-use App\Models\Vcard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -196,11 +195,7 @@ class DashboardController extends Controller
 
     protected function vcards()
     {
-        try {
-            return Vcard::query()->where('tenant_id', Tenant::id())->orderBy('name')->get(['id', 'name']);
-        } catch (\Throwable $e) {
-            return collect();
-        }
+        return \Modules\Tagtoa\App\Support\Host::vcards();
     }
 
     protected function payPages()
