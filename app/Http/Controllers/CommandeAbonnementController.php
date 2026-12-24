@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * L'offre publique des trois services vendus par abonnement, et la commande.
+ * L'offre publique des services vendus par abonnement, et la commande.
  *
  * Les tarifs ne sont pas écrits ici : ils viennent du catalogue de plans tenu
  * dans l'ERP. Un prix codé dans une vue finit par contredire la facture.
@@ -41,6 +41,7 @@ class CommandeAbonnementController extends Controller
 
         return view('abonnements.service', [
             'service' => $service,
+            'bientot' => Plan::catalogue()[$service]['bientot'] ?? false,
             'segment' => $segment,
             'libelle' => Plan::services()[$service],
             'plans' => Plan::actif()->pourService($service)->get(),
@@ -277,7 +278,7 @@ class CommandeAbonnementController extends Controller
             // Le nom de domaine est ce qui sera enregistré ou hébergé : sans
             // lui, la commande n'est pas exécutable.
             'domaine' => [
-                Rule::requiredIf(fn () => $service !== 'site_web'),
+                Rule::requiredIf(fn () => Plan::catalogue()[$service]['domaine_requis'] ?? $service !== 'site_web'),
                 'nullable', 'string', 'max:253',
             ],
             'domaine_origine' => [
@@ -419,7 +420,7 @@ class CommandeAbonnementController extends Controller
                 ],
                 'cle' => 'Hébergement',
             ],
-            default => [
+            'domaine' => [
                 'titre' => 'Votre nom de domaine, enregistré et renouvelé',
                 'accroche' => 'Le nom que vos clients tapent pour vous trouver. Enregistré à votre nom, renouvelé avant l\'échéance, géré depuis votre portail.',
                 'points' => [
@@ -430,6 +431,7 @@ class CommandeAbonnementController extends Controller
                 ],
                 'cle' => 'Noms de domaine',
             ],
+            default => Plan::catalogue()[$service] + ['cle' => Plan::services()[$service]],
         };
     }
 }

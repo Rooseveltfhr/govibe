@@ -9,6 +9,11 @@ class CoutsDomaine
     /** Relit le solde et les coûts d'achat de toutes les extensions du registraire. */
     public function actualiser(Registraire $registraire): void
     {
+        // Registre sans API : ses coûts sont saisis par l'équipe.
+        if ($registraire->estManuel()) {
+            return;
+        }
+
         $api = $registraire->api();
         $registraire->update(['solde' => $api->solde(), 'solde_verifie_le' => now()]);
 

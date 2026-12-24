@@ -21,7 +21,7 @@ class SynchroniserDomaines extends Command
     public function handle(CoutsDomaine $couts, AlerteDomaine $alertes): int
     {
         foreach (Registraire::where('actif', true)->get() as $registraire) {
-            if (! $registraire->estConfigure()) {
+            if ($registraire->estManuel() || ! $registraire->estConfigure()) {
                 continue;
             }
 

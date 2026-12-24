@@ -49,6 +49,7 @@
         @endif
 
         @if (in_array($commande->statut, ['a_verifier', 'transfert_en_cours']))
+            @unless ($commande->registraire->estManuel())
             <form method="POST" action="{{ route('erp.domaines.relancer', $commande) }}" class="content-card p-5 text-sm space-y-3">
                 @csrf
                 <p class="font-semibold text-gray-800 dark:text-gray-100">Relancer</p>
@@ -63,12 +64,28 @@
                 @endif
                 <button class="btn-primary text-sm">Relancer</button>
             </form>
+            @endunless
             @if ($commande->invoice_id)
                 <form method="POST" action="{{ route('erp.domaines.rattacher', $commande) }}" class="content-card p-5 text-sm space-y-3">
                     @csrf
+                    @if ($commande->registraire->estManuel())
+                        <p class="font-semibold text-gray-800 dark:text-gray-100">Livrer au client</p>
+                        <p class="text-gray-600 dark:text-gray-300">Faites d'abord l'opération chez {{ $commande->registraire->nom }}, puis recopiez l'échéance obtenue.</p>
+                        <dl class="text-gray-600 dark:text-gray-300 space-y-1">
+                            @foreach (array_filter($commande->titulaire ?? []) as $cle => $valeur)
+                                <div class="flex justify-between gap-3"><dt class="text-gray-400">{{ ucfirst(str_replace('_', ' ', $cle)) }}</dt><dd class="text-right break-all">{{ $valeur }}</dd></div>
+                            @endforeach
+                            @if ($commande->code_transfert)<div class="flex justify-between gap-3"><dt class="text-gray-400">Code de transfert</dt><dd class="text-right break-all">{{ $commande->code_transfert }}</dd></div>@endif
+                        </dl>
+                        <label class="block text-gray-600 dark:text-gray-300">Échéance
+                            <input type="date" name="expire_le" required value="{{ old('expire_le') }}" min="{{ now()->addDay()->toDateString() }}" class="w-full mt-1 border border-gray-200 rounded-xl px-3 py-2 dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200"></label>
+                        <label class="block text-gray-600 dark:text-gray-300">Coût payé (USD)
+                            <input type="number" step="0.01" min="0" name="cout_reel" value="{{ old('cout_reel') }}" class="w-full mt-1 border border-gray-200 rounded-xl px-3 py-2 dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200"></label>
+                    @else
                     <p class="font-semibold text-gray-800 dark:text-gray-100">Achat fait à la main</p>
                     <p class="text-gray-600 dark:text-gray-300">Si vous avez fait l'opération vous-même sur {{ $commande->registraire->nom }}, l'état réel est relu là-bas puis la commande est livrée au client.</p>
-                    <button class="inline-flex items-center rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:border-gray-400 dark:border-slate-600 dark:text-gray-200">Vérifier et livrer</button>
+                    @endif
+                    <button class="inline-flex items-center rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:border-gray-400 dark:border-slate-600 dark:text-gray-200">{{ $commande->registraire->estManuel() ? 'Livrer' : 'Vérifier et livrer' }}</button>
                 </form>
             @endif
         @endif

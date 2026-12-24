@@ -113,6 +113,12 @@ class Domaine extends Model
     /** Une clé de registraire passée en production ne pilote pas un domaine de test. */
     public function pilotable(): bool
     {
+        return ! $this->registraire->estManuel() && $this->renouvelable();
+    }
+
+    /** Vrai aussi pour un registre manuel : l'équipe fait alors le renouvellement. */
+    public function renouvelable(): bool
+    {
         return $this->statut === 'actif'
             && $this->registraire->estConfigure()
             && $this->registraire->environnement === $this->environnement;

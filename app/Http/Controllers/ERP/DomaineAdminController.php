@@ -13,6 +13,7 @@ use App\Services\Domaines\CommandesDomaine;
 use App\Services\Domaines\CoutsDomaine;
 use App\Services\Domaines\ExecutionDomaine;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 class DomaineAdminController extends Controller
@@ -68,8 +69,18 @@ class DomaineAdminController extends Controller
     /** L'achat a été fait à la main chez le registraire. */
     public function rattacher(Request $request, CommandeDomaine $commande, ExecutionDomaine $execution)
     {
+        $valide = $request->validate([
+            'expire_le' => [Rule::requiredIf($commande->registraire->estManuel()), 'nullable', 'date', 'after:today'],
+            'cout_reel' => 'nullable|numeric|min:0|max:99999',
+        ], ['expire_le.*' => 'Indiquez l\'échéance donnée par le registre, dans le futur.']);
+
         return $this->tenter(
-            fn () => $execution->rattacher($commande, $request->user()->id),
+            fn () => $execution->rattacher(
+                $commande,
+                $request->user()->id,
+                isset($valide['expire_le']) ? Carbon::parse($valide['expire_le']) : null,
+                isset($valide['cout_reel']) ? (float) $valide['cout_reel'] : null,
+            ),
             'Commande livrée.',
         );
     }
@@ -115,13 +126,22 @@ class DomaineAdminController extends Controller
 
     public function updateTarif(Request $request, TarifDomaine $tarif)
     {
-        $tarif->fill($request->validate([
+        // Un registre sans API ne publie pas ses coûts : l'équipe les saisit.
+        $couts = $tarif->registraire->estManuel() ? array_fill_keys(
+            ['cout_enregistrement', 'cout_renouvellement', 'cout_transfert'], 'nullable|numeric|min:0|max:99999') : [];
+
+        $tarif->fill($request->validate($couts + [
             'prix_enregistrement' => 'nullable|numeric|min:0.01|max:99999',
             'prix_renouvellement' => 'nullable|numeric|min:0.01|max:99999',
             'prix_transfert' => 'nullable|numeric|min:0.01|max:99999',
+            'frais_enregistrement' => 'nullable|numeric|min:0|max:99999',
+            'frais_renouvellement' => 'nullable|numeric|min:0|max:99999',
+            'frais_transfert' => 'nullable|numeric|min:0|max:99999',
             'tca_taux' => 'required|numeric|min:0|max:100',
             'ordre' => 'required|integer|min:0|max:9999',
         ]) + ['actif' => $request->boolean('actif')]);
+
+        $tarif->calculerPrix();
 
         if ($tarif->actif && $obstacle = $tarif->obstacle()) {
             return back()->withErrors(['tarif' => ".{$tarif->extension} ne peut pas être mise en vente. {$obstacle}"]);
@@ -134,6 +154,12 @@ class DomaineAdminController extends Controller
 
     public function configurer(Request $request, Registraire $registraire, RegistreRegistraires $registre)
     {
+        if ($registraire->estManuel()) {
+            $registraire->update(['actif' => $request->boolean('actif')]);
+
+            return back()->with('success', "{$registraire->nom} enregistré.");
+        }
+
         $valide = $request->validate([
             'environnement' => ['required', Rule::in(['test', 'production'])],
             'solde_alerte' => 'required|numeric|min:0|max:999999',

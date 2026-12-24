@@ -222,6 +222,16 @@
               @error('domaine')<p class="cm-erreur">{{ $message }}</p>@enderror
             </div>
 
+          @elseif ($plan->service !== 'domaine')
+            @if (\App\Models\Plan::catalogue()[$plan->service]['domaine_requis'] ?? false)
+              <div class="cm-champ">
+                <label for="domaine">Nom de domaine concerné <span class="cm-req">*</span></label>
+                <input type="text" id="domaine" name="domaine" value="{{ old('domaine') }}"
+                       placeholder="monentreprise.com" autocapitalize="none" spellcheck="false" required>
+                @error('domaine')<p class="cm-erreur">{{ $message }}</p>@enderror
+              </div>
+            @endif
+
           @else
             <div class="cm-champ">
               <label for="domaine">Nom de domaine souhaité <span class="cm-req">*</span>

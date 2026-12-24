@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domaines\NomDomaine;
+use App\Domaines\SondeDns;
 use App\Models\Client;
 use App\Models\CommandeDomaine;
 use App\Models\ComptePortail;
@@ -747,10 +748,10 @@ class DomaineTest extends TestCase
         $maj(['prix_renouvellement' => 26])->assertSessionHasNoErrors();
 
         $r = ['registraire_id' => $t->registraire_id];
-        $this->post(route('erp.domaines.tarifs.store'), $r + ['extension' => '.NET'])->assertSessionHasNoErrors();
-        $this->post(route('erp.domaines.tarifs.store'), $r + ['extension' => 'net'])->assertSessionHasErrors('extension');
+        $this->post(route('erp.domaines.tarifs.store'), $r + ['extension' => '.INFO'])->assertSessionHasNoErrors();
+        $this->post(route('erp.domaines.tarifs.store'), $r + ['extension' => 'info'])->assertSessionHasErrors('extension');
         $this->post(route('erp.domaines.tarifs.store'), $r + ['extension' => 'ai'])->assertSessionHasErrors('extension');
-        $this->assertFalse(TarifDomaine::where('extension', 'net')->first()->actif);
+        $this->assertFalse(TarifDomaine::where('extension', 'info')->first()->actif);
     }
 
     public function test_l_equipe_annule_et_la_facture_suit(): void
@@ -1057,5 +1058,130 @@ class DomaineTest extends TestCase
     {
         $this->ouvrirLaVente(['tca_taux' => 10]);
         $this->get('/domaines')->assertSee('2,2 USD/mois')->assertSee('26,4 USD payés');
+    }
+
+    // ── Registre manuel : .ht ────────────────────────────
+
+    private function ouvrirHt(array $delegues = []): TarifDomaine
+    {
+        $this->ouvrirLaVente();
+        $this->mock(SondeDns::class, fn ($m) => $m->shouldReceive('estDelegue')
+            ->andReturnUsing(fn ($nom) => in_array($nom, $delegues, true)));
+        $t = TarifDomaine::where('extension', 'ht')->sole();
+        $t->registraire->update(['actif' => true]);
+        // Montants propres à ce test : aucun prix du .ht n'est livré.
+        $t->update(['actif' => true, 'prix_enregistrement' => 100, 'prix_renouvellement' => 100,
+            'cout_enregistrement' => 60, 'cout_renouvellement' => 60]);
+
+        return $t->refresh();
+    }
+
+    public function test_les_extensions_ajoutees_restent_hors_vente_sans_prix(): void
+    {
+        $this->ouvrirLaVente();
+        Registraire::query()->update(['actif' => true]);
+        $this->assertSame(['com', 'net', 'ht', 'org'], TarifDomaine::orderBy('ordre')->pluck('extension')->all());
+        $this->assertSame(['com'], TarifDomaine::enVente()->pluck('extension')->all());
+        $this->actingAs($this->admin())->get(route('erp.domaines.tarifs'))->assertOk()->assertSee('Registre .ht');
+    }
+
+    public function test_un_ht_se_cherche_sans_api_et_un_nom_pris_est_ecarte(): void
+    {
+        $this->ouvrirHt(['pran.ht']);
+        $this->get('/domaines/recherche?q=lakay.ht')->assertOk()->assertSee('À confirmer par le registre');
+        $this->post('/domaines/commande', $this->formulaire(['nom' => 'pran.ht']))->assertSessionHasErrors('nom');
+        $this->get(route('domaines.commande', ['nom' => 'lakay.ht']))->assertSee('nous vous remboursons');
+    }
+
+    public function test_une_panne_de_name_com_n_arrete_pas_la_vente_des_ht(): void
+    {
+        $this->ouvrirHt();
+        $this->api->pannes = ['/checkAvailability/' => 503];
+        $this->get('/domaines/recherche?q=lakay')->assertOk()->assertSee('lakay.ht')->assertDontSee('lakay.com');
+        $this->get('/domaines/recherche?q=lakay2.com')->assertSee('lakay2.ht')->assertDontSee('indisponible pour le moment');
+    }
+
+    public function test_un_ht_paye_est_livre_par_l_equipe_avec_son_echeance(): void
+    {
+        $this->ouvrirHt();
+        $c = $this->payer($this->commander(['nom' => 'lakay.ht']));
+        $this->assertSame('a_verifier', $c->statut);
+        $this->assertStringContainsString('à la main', $c->motif);
+        $this->assertTrue(OutboundMessage::where('context_type', '!=', '')->exists());
+        $this->assertSame([], $this->api->achats);
+
+        $this->actingAs($this->admin());
+        $this->get(route('erp.domaines.commande', $c))->assertOk()->assertSee('Livrer au client')->assertSee('14, rue Capois');
+        $this->post(route('erp.domaines.rattacher', $c))->assertSessionHasErrors('expire_le');
+        $this->post(route('erp.domaines.rattacher', $c), ['expire_le' => now()->subDay()->toDateString()])->assertSessionHasErrors('expire_le');
+        $echeance = now()->addYear()->startOfDay();
+        $this->post(route('erp.domaines.rattacher', $c), ['expire_le' => $echeance->toDateString(), 'cout_reel' => 60])->assertSessionHasNoErrors();
+
+        $d = Domaine::where('nom', 'lakay.ht')->sole();
+        $this->assertSame('livree', $c->refresh()->statut);
+        $this->assertSame('60.00', $c->cout_reel);
+        $this->assertTrue($d->expire_le->equalTo($echeance));
+
+        // La synchronisation ne cherche pas ce domaine : il n'y a pas d'API.
+        $this->artisan('domaines:synchroniser');
+        $this->assertSame('actif', $d->refresh()->statut);
+        $this->assertSame(0, $d->absences ?? 0);
+
+        // Le client le voit et le renouvelle, sans réglages DNS en ligne.
+        $this->actingAs($this->compte(), 'client');
+        $this->get(route('portail.domaines.show', $d))->assertOk()->assertSee('Renouveler')->assertDontSee('Serveurs de noms');
+        $this->renouveler($d)->assertSessionHasNoErrors();
+        $r = $this->payer(CommandeDomaine::where('type', 'renouvellement')->sole());
+        $this->assertSame('a_verifier', $r->statut);
+        $this->actingAs($this->admin());
+        $this->post(route('erp.domaines.rattacher', $r), ['expire_le' => $echeance->toDateString()])->assertSessionHasErrors('commande');
+        $this->post(route('erp.domaines.rattacher', $r), ['expire_le' => $echeance->copy()->addYear()->toDateString()])->assertSessionHasNoErrors();
+        $this->assertTrue($d->refresh()->expire_le->equalTo($echeance->copy()->addYear()));
+    }
+
+    public function test_les_couts_du_ht_se_saisissent_et_ceux_de_name_com_jamais(): void
+    {
+        $this->ouvrirLaVente();
+        $this->actingAs($this->admin());
+        $ht = TarifDomaine::where('extension', 'ht')->sole();
+        $base = ['prix_enregistrement' => 90, 'prix_renouvellement' => 90, 'tca_taux' => 0, 'ordre' => 2, 'actif' => '1'];
+        $this->put(route('erp.domaines.tarifs.update', $ht), $base)->assertSessionHasErrors('tarif');
+        $this->put(route('erp.domaines.tarifs.update', $ht), $base + ['cout_enregistrement' => 95, 'cout_renouvellement' => 95])->assertSessionHasErrors('tarif');
+        $this->put(route('erp.domaines.tarifs.update', $ht), $base + ['cout_enregistrement' => 60, 'cout_renouvellement' => 60])->assertSessionHasNoErrors();
+        $this->put(route('erp.domaines.registraires.configurer', $ht->registraire), ['actif' => '1'])->assertSessionHasNoErrors();
+        $this->assertContains('ht', TarifDomaine::enVente()->pluck('extension')->all());
+
+        $com = TarifDomaine::where('extension', 'com')->sole();
+        $this->put(route('erp.domaines.tarifs.update', $com), ['prix_enregistrement' => 24, 'prix_renouvellement' => 24, 'tca_taux' => 0, 'ordre' => 1, 'cout_enregistrement' => 1]);
+        $this->assertSame('13.99', $com->refresh()->cout_enregistrement);
+    }
+
+    public function test_les_frais_govibe_s_ajoutent_au_cout_du_fournisseur(): void
+    {
+        $t = $this->ouvrirLaVente(['cout_enregistrement' => 12, 'cout_renouvellement' => 15]);
+        $this->actingAs($this->admin())->put(route('erp.domaines.tarifs.update', $t), [
+            'prix_enregistrement' => 1, 'prix_renouvellement' => 24, 'frais_enregistrement' => 3.5,
+            'tca_taux' => 0, 'ordre' => 1, 'actif' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('15.50', $t->refresh()->prix_enregistrement);
+        $this->assertSame('24.00', $t->prix_renouvellement, 'Sans frais, le prix fixe est gardé.');
+        $this->get('/domaines')->assertSee('15,5 USD payés');
+
+        // Le fournisseur augmente : la marge reste, le prix suit.
+        $t->update(['cout_enregistrement' => 14]);
+        $this->assertSame('17.50', $t->refresh()->prix_enregistrement);
+        $this->assertSame(3.5, $t->marge('enregistrement'));
+        $t->update(['cout_enregistrement' => null]);
+        $this->assertNotNull($t->refresh()->obstacle());
+    }
+
+    public function test_la_page_de_transfert_mene_a_la_commande(): void
+    {
+        $this->get('/domaines/transfert')->assertOk()->assertSee('pas ouvert en ce moment');
+        $this->ouvrirLaVente();
+        $this->get('/domaines/transfert')->assertOk()->assertSee('24 USD')->assertSee('code EPP');
+        $this->get('/domaines/transfert?nom=www.Ansyen.com')
+            ->assertRedirect(route('domaines.commande', ['nom' => 'ansyen.com', 'type' => 'transfert']));
+        $this->get('/domaines/transfert?nom=ansyen.zzz')->assertOk()->assertSee('ne se transfère pas encore');
     }
 }

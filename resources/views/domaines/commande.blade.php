@@ -92,6 +92,10 @@
           @endif
           <div class="dm-ligne dm-total"><span>À payer</span><strong>{{ $f($montants['ttc']) }} {{ $tarif->devise }}</strong></div>
           <p class="dm-aide">Ensuite {{ $f($tarif->montants('renouvellement')['ttc']) }} {{ $tarif->devise }} par an, seulement si vous renouvelez : rien n'est prélevé automatiquement.</p>
+          @if ($tarif->registraire->estManuel())
+            <p class="dm-aide" style="margin-top:10px">Notre équipe fait cette opération elle-même auprès du registre .{{ $tarif->extension }}.
+              {{ $type === 'enregistrement' ? 'Si le nom est déjà pris, nous vous proposons un autre nom ou nous vous remboursons.' : '' }}</p>
+          @endif
           <label style="display:flex;gap:9px;font-size:13px;margin-top:14px;line-height:1.5">
             <input type="checkbox" name="conditions" value="1" required style="margin-top:3px">
             <span>Ces informations sont exactes. Je comprends qu'un domaine enregistré n'est pas remboursable.</span>

@@ -13,6 +13,9 @@ interface RegistrairePilote
 
     public static function cle(): string;
 
+    /** Faux quand un agent fait lui-même les achats chez le registraire. */
+    public static function automatique(): bool;
+
     /** @return array<string, string> Champ => libellé */
     public static function champsRequis(): array;
 

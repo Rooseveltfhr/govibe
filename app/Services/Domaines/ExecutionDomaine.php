@@ -9,6 +9,7 @@ use App\Domaines\Registraires\ResultatAchat;
 use App\Models\CommandeDomaine;
 use App\Models\Domaine;
 use App\Models\EvenementDomaine;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -60,6 +61,13 @@ class ExecutionDomaine
         try {
             if ($commande->registraire->environnement !== $commande->environnement) {
                 throw new \DomainException('Le registraire a changé de mode (test/production) depuis cette commande.');
+            }
+
+            if ($commande->registraire->estManuel()) {
+                $this->commandes->bloquer($commande,
+                    "À faire à la main chez {$commande->registraire->nom}, puis à livrer avec l'échéance obtenue.");
+
+                return;
             }
 
             $this->refuserSiAutreCommandeLancee($commande);
@@ -229,10 +237,15 @@ class ExecutionDomaine
     /**
      * Un agent a fait l'achat à la main chez le registraire (nom premium,
      * reprise d'incident) : la commande est livrée sur ce que le registraire
-     * montre réellement, jamais sur parole.
+     * montre réellement, jamais sur parole. Un registre sans API ne montre
+     * rien : l'agent recopie alors l'échéance qu'il y a obtenue.
      */
-    public function rattacher(CommandeDomaine $commande, int $userId): void
-    {
+    public function rattacher(
+        CommandeDomaine $commande,
+        int $userId,
+        ?Carbon $expireLe = null,
+        ?float $cout = null,
+    ): void {
         $verrou = Cache::lock('domaine:'.$commande->nom, 60);
 
         if (! $verrou->get()) {
@@ -253,17 +266,25 @@ class ExecutionDomaine
             $this->refuserSiAutreCommandeLancee($commande);
             $api = $commande->registraire->api();
 
-            try {
-                $info = $api->trouver($commande->nom);
-            } catch (RegistraireException $e) {
-                throw new \DomainException($e->getMessage());
+            if ($manuel = $commande->registraire->estManuel()) {
+                if (! $expireLe?->isFuture()) {
+                    throw new \DomainException('Indiquez l\'échéance donnée par le registre.');
+                }
+
+                $info = new InfoDomaine($commande->nom, $expireLe, $commande->domaine?->serveurs ?? [], false);
+            } else {
+                try {
+                    $info = $api->trouver($commande->nom);
+                } catch (RegistraireException $e) {
+                    throw new \DomainException($e->getMessage());
+                }
             }
 
             if (! $info) {
                 throw new \DomainException("{$commande->nom} n'est pas dans le compte {$commande->registraire->nom}.");
             }
 
-            $achat = new ResultatAchat(null, null, $info);
+            $achat = new ResultatAchat(null, $manuel ? $cout : null, $info);
 
             if ($commande->type !== 'renouvellement') {
                 $this->livrerDomaine($commande, $api, $info, $achat);

@@ -25,6 +25,11 @@ class NameCom implements RegistrairePilote
         return 'namecom';
     }
 
+    public static function automatique(): bool
+    {
+        return true;
+    }
+
     public static function champsRequis(): array
     {
         return [

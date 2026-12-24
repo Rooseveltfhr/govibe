@@ -15,6 +15,7 @@ class TarifDomaine extends Model
         'extension', 'registraire_id',
         'prix_enregistrement', 'prix_renouvellement', 'prix_transfert', 'devise', 'tca_taux',
         'cout_enregistrement', 'cout_renouvellement', 'cout_transfert', 'couts_verifies_le',
+        'frais_enregistrement', 'frais_renouvellement', 'frais_transfert',
         'actif', 'ordre',
     ];
 
@@ -26,10 +27,32 @@ class TarifDomaine extends Model
         'cout_enregistrement' => 'decimal:2',
         'cout_renouvellement' => 'decimal:2',
         'cout_transfert' => 'decimal:2',
+        'frais_enregistrement' => 'decimal:2',
+        'frais_renouvellement' => 'decimal:2',
+        'frais_transfert' => 'decimal:2',
         'couts_verifies_le' => 'datetime',
         'actif' => 'boolean',
         'ordre' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        // À chaque enregistrement, donc aussi quand le fournisseur change ses
+        // coûts : la marge voulue par l'équipe reste la même.
+        static::saving(fn (self $t) => $t->calculerPrix());
+    }
+
+    /** Prix = coût du fournisseur + frais de GOVIBE, quand des frais sont fixés. */
+    public function calculerPrix(): void
+    {
+        foreach (['enregistrement', 'renouvellement', 'transfert'] as $type) {
+            $frais = $this->getAttribute('frais_'.$type);
+
+            if ($frais !== null && $this->cout($type) !== null) {
+                $this->setAttribute('prix_'.$type, round($this->cout($type) + (float) $frais, 2));
+            }
+        }
+    }
 
     public function registraire(): BelongsTo
     {
@@ -67,7 +90,8 @@ class TarifDomaine extends Model
     {
         return match (true) {
             $this->prix('enregistrement') === null || $this->prix('renouvellement') === null => 'Prix de vente incomplet.',
-            $this->cout('enregistrement') === null || $this->cout('renouvellement') === null => 'Coût pas encore relu chez le registraire.',
+            $this->cout('enregistrement') === null || $this->cout('renouvellement') === null => $this->registraire->estManuel()
+                ? 'Coût à saisir.' : 'Coût pas encore relu chez le registraire.',
             $this->marge('enregistrement') < 0 => 'L\'enregistrement est vendu à perte.',
             $this->marge('renouvellement') < 0 => 'Le renouvellement est vendu à perte.',
             default => null,

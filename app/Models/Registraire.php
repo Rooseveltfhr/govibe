@@ -34,8 +34,19 @@ class Registraire extends Model
         return app(RegistreRegistraires::class)->pour($this);
     }
 
+    public function estManuel(): bool
+    {
+        $classe = app(RegistreRegistraires::class)->classes()[$this->pilote] ?? null;
+
+        return $classe !== null && ! $classe::automatique();
+    }
+
     public function estConfigure(): bool
     {
+        if ($this->estManuel()) {
+            return true;
+        }
+
         $champs = app(RegistreRegistraires::class)->champsRequis($this->pilote);
 
         foreach (array_keys($champs) as $champ) {

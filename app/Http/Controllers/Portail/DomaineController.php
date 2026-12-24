@@ -251,7 +251,7 @@ class DomaineController extends Controller
     private function obstacleRenouvellement(Domaine $domaine): ?string
     {
         return match (true) {
-            ! $domaine->pilotable() || ! $this->tarif($domaine) => 'Ce domaine ne se renouvelle pas en ligne. Contactez-nous.',
+            ! $domaine->renouvelable() || ! $this->tarif($domaine) => 'Ce domaine ne se renouvelle pas en ligne. Contactez-nous.',
             // Après l'échéance, le prix et la possibilité même dépendent du
             // registre : encaisser d'abord serait promettre ce qu'on ignore.
             $domaine->estExpire() => 'Ce domaine a expiré. Contactez-nous vite : il est peut-être encore récupérable.',

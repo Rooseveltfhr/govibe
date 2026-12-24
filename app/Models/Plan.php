@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class Plan extends Model
 {
@@ -48,14 +49,23 @@ class Plan extends Model
         return 'slug';
     }
 
-    /** Les trois services vendus par abonnement. */
+    /** @return array<string, string> Clé interne => libellé */
     public static function services(): array
     {
-        return [
-            'site_web' => 'Sites web',
-            'hebergement' => 'Hébergement',
-            'domaine' => 'Noms de domaine',
-        ];
+        // Les trois premiers gardent le nom que portent déjà les factures.
+        return array_merge(
+            self::catalogue()->map(fn ($s) => $s['nom']['fr'])->all(),
+            ['site_web' => 'Sites web', 'hebergement' => 'Hébergement', 'domaine' => 'Noms de domaine'],
+        );
+    }
+
+    /** Les services du menu public, indexés par clé, avec leur famille. */
+    public static function catalogue(): Collection
+    {
+        return collect(config('services_web.familles'))->flatMap(
+            fn ($famille, $cle) => collect($famille['liens'])->whereNotNull('service')
+                ->keyBy('service')->map(fn ($s) => $s + ['famille' => $cle])
+        );
     }
 
     public static function cycles(): array
@@ -72,11 +82,7 @@ class Plan extends Model
      */
     public static function segments(): array
     {
-        return [
-            'site_web' => 'sites-web',
-            'hebergement' => 'hebergement',
-            'domaine' => 'domaines',
-        ];
+        return self::catalogue()->map(fn ($s) => $s['segment'])->all();
     }
 
     public static function serviceDuSegment(string $segment): ?string

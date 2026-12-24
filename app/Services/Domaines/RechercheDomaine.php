@@ -47,7 +47,10 @@ class RechercheDomaine
                 'erreur' => 'La vérification est indisponible pour le moment. Réessayez dans quelques minutes.'];
         }
 
-        $pris = $this->dejaPris($noms->map(fn ($n) => (string) $n)->all(), $tarifs->first()->registraire->environnement);
+        // Le registraire d'une extension est en panne : les autres se vendent.
+        $noms = $noms->filter(fn ($n) => isset($etats[(string) $n]))->values();
+        $pris = $noms->groupBy(fn ($n) => $tarifs[$n->extension]->registraire->environnement)
+            ->flatMap(fn ($lot, $env) => $this->dejaPris($lot->map(fn ($n) => (string) $n)->all(), $env))->all();
 
         return [
             'demande' => $exact ? (string) $exact : null,
@@ -105,6 +108,7 @@ class RechercheDomaine
     private function disponibilites(Collection $noms, Collection $tarifs): array
     {
         $etats = [];
+        $panne = null;
 
         foreach ($noms->groupBy(fn ($n) => $tarifs[$n->extension]->registraire_id) as $id => $lot) {
             $liste = $lot->map(fn ($n) => (string) $n)->all();
@@ -119,9 +123,18 @@ class RechercheDomaine
                     throw new RegistraireException('Quota horaire de recherche atteint.', RegistraireException::TEMPORAIRE);
                 }
 
+                try {
+                    $reponse = $tarifs[$lot->first()->extension]->registraire->api()->disponibilites($liste);
+                } catch (RegistraireException $e) {
+                    Log::warning('Recherche de domaine impossible', ['motif' => $e->getMessage()]);
+                    $panne = $e;
+
+                    continue;
+                }
+
                 $donnees = array_map(
                     fn (Disponibilite $d) => [$d->nom, $d->disponible, $d->premium, $d->cout],
-                    array_values($tarifs[$lot->first()->extension]->registraire->api()->disponibilites($liste)),
+                    array_values($reponse),
                 );
                 Cache::put($cle, $donnees, 60);
             }
@@ -129,6 +142,10 @@ class RechercheDomaine
             foreach ($donnees as $d) {
                 $etats[$d[0]] = new Disponibilite(...$d);
             }
+        }
+
+        if ($etats === [] && $panne) {
+            throw $panne;
         }
 
         return $etats;

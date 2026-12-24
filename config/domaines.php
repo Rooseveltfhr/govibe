@@ -1,5 +1,6 @@
 <?php
 
+use App\Domaines\Registraires\Manuel;
 use App\Domaines\Registraires\NameCom;
 
 return [
@@ -11,6 +12,7 @@ return [
     */
     'pilotes' => [
         NameCom::class,
+        Manuel::class,
     ],
 
     'namecom' => [

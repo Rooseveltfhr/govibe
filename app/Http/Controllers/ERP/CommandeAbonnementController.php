@@ -37,6 +37,8 @@ class CommandeAbonnementController extends Controller
             });
         }
 
+        $totaux = CommandeAbonnement::selectRaw('service, count(*) as total')->groupBy('service')->pluck('total', 'service');
+
         return view('erp.commandes.index', [
             'commandes' => $requete->paginate(25)->withQueryString(),
             'stats' => [
@@ -50,7 +52,7 @@ class CommandeAbonnementController extends Controller
             'repartition' => collect(Plan::services())
                 ->map(fn ($libelle, $cle) => [
                     'libelle' => $libelle,
-                    'total' => CommandeAbonnement::pourService($cle)->count(),
+                    'total' => (int) ($totaux[$cle] ?? 0),
                 ])->all(),
         ]);
     }

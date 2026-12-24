@@ -108,7 +108,7 @@
       <h1>{{ $presentation['titre'] }}</h1>
       <p>{{ $presentation['accroche'] }}</p>
       <div class="ab-hero-liens">
-        <a href="#offres" class="ab-plein"><i class="fas fa-tags"></i> Voir les offres</a>
+        @unless ($bientot && $plans->isEmpty())<a href="#offres" class="ab-plein"><i class="fas fa-tags"></i> Voir les offres</a>@endunless
         <a href="https://wa.me/{{ $whatsapp }}" target="_blank" rel="noopener">
           <i class="fab fa-whatsapp"></i> Parler à l'équipe
         </a>
@@ -127,21 +127,30 @@
 
   <section class="ab-sect" @if ($tarifsDomaine->isNotEmpty() && $plans->isEmpty()) hidden @else id="offres" @endif>
     <div class="ab-wrap">
-      <h2 class="ab-titre2">Nos offres {{ mb_strtolower($libelle) }}</h2>
+      <h2 class="ab-titre2">{{ in_array($service, ['site_web', 'hebergement', 'domaine']) ? 'Nos offres '.mb_strtolower($libelle) : ($bientot && $plans->isEmpty() ? $libelle : 'Nos offres : '.$libelle) }}</h2>
 
       @if ($plans->isEmpty())
         {{-- Aucun tarif inventé : tant que le catalogue n'est pas publié dans
              l'ERP, la page propose un devis plutôt qu'un prix faux. --}}
         <div class="ab-vide">
-          <h3>Les offres sont en cours de publication</h3>
-          <p>
-            Nos tarifs {{ mb_strtolower($libelle) }} sont finalisés en ce moment.
-            Écrivez-nous votre besoin sur WhatsApp : nous vous répondons avec une
-            proposition chiffrée.
-          </p>
-          <a href="https://wa.me/{{ $whatsapp }}?text={{ rawurlencode('Bonjour GOVIBE, je veux un devis pour '.mb_strtolower($libelle).'.') }}"
+          @if ($bientot)
+            <h3>Bientôt disponible</h3>
+            <p>
+              Ce service est en préparation : rien n'est encore à commander.
+              Écrivez-nous sur WhatsApp pour être prévenu à l'ouverture, ou pour
+              une solution dès maintenant.
+            </p>
+          @else
+            <h3>Les offres sont en cours de publication</h3>
+            <p>
+              Nos tarifs pour ce service sont finalisés en ce moment.
+              Écrivez-nous votre besoin sur WhatsApp : nous vous répondons avec une
+              proposition chiffrée.
+            </p>
+          @endif
+          <a href="https://wa.me/{{ $whatsapp }}?text={{ rawurlencode($bientot ? 'Bonjour GOVIBE, prévenez-moi quand ce service ouvre : '.$libelle.'.' : 'Bonjour GOVIBE, je veux un devis pour : '.$libelle.'.') }}"
              class="ab-cta" style="display:inline-block;max-width:320px" target="_blank" rel="noopener">
-            <i class="fab fa-whatsapp"></i> Demander un devis
+            <i class="fab fa-whatsapp"></i> {{ $bientot ? 'Me prévenir' : 'Demander un devis' }}
           </a>
         </div>
       @else
@@ -251,8 +260,10 @@
 
   <section class="ab-sect" style="background:#fff">
     <div class="ab-wrap">
-      <h2 class="ab-titre2">Ce qui est compris</h2>
-      <p class="ab-sous2">Le service est tenu par notre équipe : vous n'avez ni serveur à acheter ni maintenance à suivre.</p>
+      <h2 class="ab-titre2">{{ $bientot && $plans->isEmpty() ? 'Ce que nous préparons' : 'Ce qui est compris' }}</h2>
+      @if (in_array($service, ['site_web', 'hebergement', 'domaine']))
+        <p class="ab-sous2">Le service est tenu par notre équipe : vous n'avez ni serveur à acheter ni maintenance à suivre.</p>
+      @endif
       <div class="ab-points">
         @foreach ($presentation['points'] as $point)
           <div class="ab-point">
@@ -267,11 +278,12 @@
 
   <section class="ab-sect">
     <div class="ab-wrap">
-      <h2 class="ab-titre2">Les autres services par abonnement</h2>
+      <h2 class="ab-titre2">À voir aussi</h2>
       <p class="ab-sous2">Un seul compte GOVIBE, une seule facturation, quel que soit le nombre de services.</p>
       <div class="ab-autres">
+        @php $catalogue = \App\Models\Plan::catalogue(); @endphp
         @foreach (\App\Models\Plan::services() as $cle => $nom)
-          @continue($cle === $service)
+          @continue($cle === $service || $catalogue[$cle]['famille'] !== $catalogue[$service]['famille'])
           <a class="ab-autre" href="{{ route('abonnements.service', \App\Models\Plan::segments()[$cle]) }}">
             <span>{{ $nom }}</span>
             <i class="fas fa-arrow-right"></i>

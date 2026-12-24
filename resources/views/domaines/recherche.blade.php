@@ -39,7 +39,7 @@
           <div class="dm-res {{ $r['disponible'] ? '' : 'pris' }}">
             <div>
               <strong>{{ $r['nom'] }}</strong>
-              <small>{{ $r['disponible'] ? 'Disponible' : 'Non disponible' }}</small>
+              <small>{{ ! $r['disponible'] ? 'Non disponible' : ($t->registraire->estManuel() ? 'À confirmer par le registre' : 'Disponible') }}</small>
             </div>
             @if ($r['disponible'])
               <div class="dm-prix">

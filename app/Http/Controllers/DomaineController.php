@@ -38,6 +38,24 @@ class DomaineController extends Controller
         ]);
     }
 
+    /** Point d'entrée du transfert : le client saisit le nom qu'il possède. */
+    public function transfert(Request $request)
+    {
+        $tarifs = TarifDomaine::enVente()->filter->transfertPossible()->values();
+        $saisie = $this->texte($request, 'nom', 300);
+        $nom = NomDomaine::lire($saisie, $tarifs->pluck('extension')->all());
+
+        if ($nom) {
+            return redirect()->route('domaines.commande', ['nom' => (string) $nom, 'type' => 'transfert']);
+        }
+
+        return view('domaines.transfert', [
+            'saisie' => $saisie,
+            'tarifs' => $tarifs,
+            'whatsapp' => $this->whatsapp(),
+        ]);
+    }
+
     public function commande(Request $request)
     {
         [$type, $nom, $tarif] = $this->demande($request);

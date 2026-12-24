@@ -53,6 +53,7 @@ use App\Http\Controllers\Portail\DomaineController as PortailDomaineController;
 use App\Http\Controllers\Portail\TableauBordController as PortailTableauBordController;
 use App\Http\Controllers\PreuvePaiementController;
 use App\Http\Controllers\SessionFormationController;
+use App\Models\Plan;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
@@ -135,17 +136,18 @@ Route::post('/commande/{plan}', [CommandeAbonnementController::class, 'store'])
     ->middleware('throttle:10,10')
     ->name('abonnements.store');
 
-// Adresses courtes pour la publicité : /sites-web, /hebergement, /domaines.
-// La contrainte n'accepte que ces trois segments — la route ne peut donc pas
-// capter une autre page, où qu'elle soit déclarée.
+// Adresses courtes pour la publicité : /sites-web, /vps, /certificat-ssl…
+// La contrainte n'accepte que les segments de config/services_web.php : la
+// route ne peut donc pas capter une autre page, où qu'elle soit déclarée.
 Route::get('/{service}', [CommandeAbonnementController::class, 'index'])
-    ->whereIn('service', ['sites-web', 'hebergement', 'domaines'])
+    ->whereIn('service', array_values(Plan::segments()))
     ->name('abonnements.service');
 
 // Noms de domaine : recherche en direct chez le registraire, puis achat. La
 // recherche est limitée par visiteur : chaque requête consomme un quota partagé.
 Route::get('/domaines/recherche', [DomaineController::class, 'recherche'])
     ->middleware('throttle:20,1')->name('domaines.recherche');
+Route::get('/domaines/transfert', [DomaineController::class, 'transfert'])->name('domaines.transfert');
 Route::get('/domaines/commande', [DomaineController::class, 'commande'])->name('domaines.commande');
 Route::post('/domaines/commande', [DomaineController::class, 'store'])
     ->middleware('throttle:10,10')->name('domaines.store');

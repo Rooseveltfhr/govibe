@@ -16,7 +16,7 @@
       <strong style="font-size:1.1rem;overflow-wrap:anywhere">{{ session('code_depart') }}</strong></div>
   @endif
 
-  @if ($domaine->pilotable() && $tarif && ! $domaine->estExpire())
+  @if ($domaine->renouvelable() && $tarif && ! $domaine->estExpire())
     <div class="pf-carte"><div class="pf-carte-corps" style="display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap">
       <span>Renouveler pour 12 mois : <strong>{{ number_format($tarif->montants('renouvellement')['ttc'], 2, ',', ' ') }} {{ $tarif->devise }}</strong></span>
       <a class="dm-bouton" href="{{ route('portail.domaines.renouveler', $domaine) }}">Renouveler</a>
@@ -24,7 +24,7 @@
   @endif
 
   @if (! $domaine->pilotable())
-    <div class="pf-avis pf-avis-attente">Ce domaine ne se gère pas en ligne. Contactez l'équipe GOVIBE.</div>
+    <div class="pf-avis pf-avis-attente">{{ $domaine->registraire->estManuel() ? 'Pour changer les réglages DNS de ce domaine, contactez l\'équipe GOVIBE.' : 'Ce domaine ne se gère pas en ligne. Contactez l\'équipe GOVIBE.' }}</div>
   @else
     <div class="pf-carte">
       <div class="pf-carte-tete"><h2>Réglages DNS</h2></div>
