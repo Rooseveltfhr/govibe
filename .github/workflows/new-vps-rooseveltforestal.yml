@@ -1,0 +1,90 @@
+name: Nouveau VPS — rooseveltforestal.com
+
+# Met en ligne rooseveltforestal.com (site PHP + SQLite, sans .env ni MySQL) sur
+# le NOUVEAU VPS uniquement. N'efface rien : les fichiers remplacés sont gardés
+# hors du web, et data/ + uploads/ (contenus du site) ne sont jamais écrasés.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/epic-feynman-110wyl"]
+    paths: [".github/workflows/new-vps-rooseveltforestal.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-vps-rooseveltforestal
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ secrets.NEW_VPS_HOST }}
+      REMOTE_USER: ${{ secrets.NEW_VPS_USER }}
+      PORT: ${{ secrets.NEW_VPS_PORT || '22' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Version figée du site (branche claude/roosevelt-branding-website-umsfj5).
+          ref: 498c7c97b2af2d419e0b5b6daf5559748c0310b6
+          persist-credentials: false
+
+      - name: Préparer les fichiers (comme branding/tools/build-release.sh)
+        run: |
+          cd branding
+          node tools/sync-chrome.mjs > /dev/null
+          rsync -a --exclude tools --exclude docs --exclude '*.md' --exclude .gitignore \
+            --exclude '.DS_Store' --exclude assets/img/.gitkeep ./ "$RUNNER_TEMP/site/"
+          find "$RUNNER_TEMP/site" -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Clé SSH
+        env:
+          SSH_KEY: ${{ secrets.NEW_VPS_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          ( umask 077; printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_new_vps )
+          cat > ~/.ssh/config <<CFG
+          Host vps
+            HostName $HOST
+            User $REMOTE_USER
+            Port $PORT
+            IdentityFile ~/.ssh/id_new_vps
+            IdentitiesOnly yes
+            BatchMode yes
+            ConnectTimeout 15
+            StrictHostKeyChecking accept-new
+          CFG
+
+      - name: Envoyer le site
+        run: |
+          ssh vps 'test -d "$HOME/domains/rooseveltforestal.com/public_html"'
+          ssh vps 'mkdir -p "$HOME/backups/rooseveltforestal"'
+          rsync -rlpt --backup --backup-dir="../../../backups/rooseveltforestal/$(date -u +%Y%m%d-%H%M%S)" \
+            --exclude '/data/*.sqlite*' --exclude '/data/SETUP-CODE.txt' \
+            "$RUNNER_TEMP/site/" vps:domains/rooseveltforestal.com/public_html/
+
+      - name: Vérifier depuis le serveur (avant le changement DNS)
+        run: |
+          ssh vps "IP='$HOST' bash -s" <<'EOSSH'
+          set -u
+          d=rooseveltforestal.com
+          fail=0
+          check() {
+            code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 20 --resolve "$d:443:$IP" "https://$d$1")
+            echo "$1 -> $code (attendu $2)"
+            case "$code" in $2) ;; *) fail=1 ;; esac
+          }
+          check / 200
+          check /about.html 200
+          check /nou-pa-nan-bel-diskou-anko/ 200
+          check /programme 200
+          check /data/ '40[34]'
+          check /app/core.php '40[34]'
+          exit $fail
+          EOSSH
+
+      - name: Effacer la clé
+        if: always()
+        run: rm -f ~/.ssh/id_new_vps ~/.ssh/config
