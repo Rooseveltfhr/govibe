@@ -8,6 +8,7 @@
 | sans offre publiée propose un devis. « bientot » : le service n'existe pas
 | encore ; la mention disparaît dès qu'une première offre est publiée.
 |
+| « hors_menu » : vendu et servi à son adresse, mais absent du menu GOVIBE.
 | « domaine_requis » : la commande n'est pas exécutable sans nom de domaine.
 */
 return [
@@ -74,6 +75,34 @@ return [
                     'points' => [
                         ['icone' => 'fa-clipboard-list', 'titre' => 'Un besoin écrit d\'abord', 'texte' => 'Vous validez ce qui sera livré avant le début du travail.'],
                         ['icone' => 'fa-code', 'titre' => 'Une équipe technique', 'texte' => 'Conception, développement et mise en ligne au même endroit.'],
+                    ],
+                ],
+                [
+                    'service' => 'maintenance',
+                    'segment' => 'gestion-de-site',
+                    'hors_menu' => true,
+                    'icone' => 'fa-screwdriver-wrench',
+                    'nom' => ['fr' => 'Gestion et maintenance de site', 'en' => 'Website management', 'cr' => 'Jesyon ak antretyen sit', 'es' => 'Gestión y mantenimiento web'],
+                    'domaine_requis' => true,
+                    'titre' => 'Votre site suivi par une équipe',
+                    'accroche' => 'Mises à jour, corrections et changements de contenu, sans que vous ayez à y toucher.',
+                    'points' => [
+                        ['icone' => 'fa-rotate', 'titre' => 'Mises à jour', 'texte' => 'Le site et ses extensions restent à jour.'],
+                        ['icone' => 'fa-pen', 'titre' => 'Changements de contenu', 'texte' => 'Vous envoyez le texte ou la photo, nous publions.'],
+                    ],
+                ],
+                [
+                    'service' => 'saas',
+                    'segment' => 'logiciels-entreprise',
+                    'hors_menu' => true,
+                    'icone' => 'fa-layer-group',
+                    'nom' => ['fr' => 'SaaS et services digitaux', 'en' => 'SaaS & digital services', 'cr' => 'SaaS ak sèvis dijital', 'es' => 'SaaS y servicios digitales'],
+                    'domaine_requis' => false,
+                    'titre' => 'Des outils en ligne pour votre entreprise',
+                    'accroche' => 'Nous choisissons, installons et relions les logiciels dont votre équipe a besoin.',
+                    'points' => [
+                        ['icone' => 'fa-diagram-project', 'titre' => 'Reliés entre eux', 'texte' => 'Vos outils partagent leurs données.'],
+                        ['icone' => 'fa-code', 'titre' => 'Construits au besoin', 'texte' => 'Quand aucun logiciel ne convient, nous le développons.'],
                     ],
                 ],
             ],
@@ -151,6 +180,48 @@ return [
                     'points' => [
                         ['icone' => 'fa-users', 'titre' => 'Plusieurs clients', 'texte' => 'Chaque client a son propre espace.'],
                         ['icone' => 'fa-tags', 'titre' => 'Vos prix', 'texte' => 'Vous fixez ce que vous facturez.'],
+                    ],
+                ],
+                [
+                    'service' => 'cloud',
+                    'segment' => 'serveur-cloud',
+                    'hors_menu' => true,
+                    'icone' => 'fa-cloud',
+                    'nom' => ['fr' => 'Serveur cloud', 'en' => 'Cloud server', 'cr' => 'Sèvè cloud', 'es' => 'Servidor en la nube'],
+                    'domaine_requis' => false,
+                    'titre' => 'Un serveur cloud pour une charge qui varie',
+                    'accroche' => 'Une capacité qui s\'ajuste quand votre activité change.',
+                    'points' => [
+                        ['icone' => 'fa-up-right-and-down-left-from-center', 'titre' => 'Ajustable', 'texte' => 'La capacité change sans refaire votre installation.'],
+                        ['icone' => 'fa-headset', 'titre' => 'Dimensionné avec vous', 'texte' => 'Nous partons de votre application et de son trafic.'],
+                    ],
+                ],
+                [
+                    'service' => 'sauvegarde',
+                    'segment' => 'sauvegarde',
+                    'hors_menu' => true,
+                    'icone' => 'fa-clock-rotate-left',
+                    'nom' => ['fr' => 'Sauvegarde', 'en' => 'Backup', 'cr' => 'Sovgad', 'es' => 'Copias de seguridad'],
+                    'domaine_requis' => true,
+                    'titre' => 'Une copie de votre site, ailleurs',
+                    'accroche' => 'Si une mise à jour ou une erreur casse votre site, une copie permet de le remettre en ligne.',
+                    'points' => [
+                        ['icone' => 'fa-copy', 'titre' => 'Copie séparée', 'texte' => 'Elle ne disparaît pas avec le serveur.'],
+                        ['icone' => 'fa-rotate-left', 'titre' => 'Restauration', 'texte' => 'Notre équipe remet la copie en place avec vous.'],
+                    ],
+                ],
+                [
+                    'service' => 'securite',
+                    'segment' => 'securite-web',
+                    'hors_menu' => true,
+                    'icone' => 'fa-shield-halved',
+                    'nom' => ['fr' => 'Sécurité', 'en' => 'Website security', 'cr' => 'Sekirite', 'es' => 'Seguridad web'],
+                    'domaine_requis' => true,
+                    'titre' => 'Votre site protégé et surveillé',
+                    'accroche' => 'Nous fermons les accès inutiles et corrigeons ce qui expose votre site.',
+                    'points' => [
+                        ['icone' => 'fa-magnifying-glass', 'titre' => 'Contrôle du site', 'texte' => 'Nous vérifions ce qui est exposé et ce qui est dépassé.'],
+                        ['icone' => 'fa-broom', 'titre' => 'Nettoyage', 'texte' => 'Un site infecté est nettoyé avant sa remise en ligne.'],
                     ],
                 ],
             ],

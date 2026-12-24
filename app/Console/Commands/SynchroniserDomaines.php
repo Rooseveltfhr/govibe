@@ -112,7 +112,9 @@ class SynchroniserDomaines extends Command
     {
         // Beaucoup d'absents d'un coup : c'est la clé d'un autre compte, pas
         // des clients qui partent. Rien n'est retiré.
-        if (count($absents) > 3 && count($absents) > $lus * 0.2) {
+        $tous = $lus > 1 && count($absents) === $lus;
+
+        if ($tous || (count($absents) > 3 && count($absents) > $lus * 0.2)) {
             $alertes->absencesMassives($registraire, count($absents), $lus);
 
             return;

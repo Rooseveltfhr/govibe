@@ -135,12 +135,14 @@
           action="{{ route('abonnements.store', $plan) }}" enctype="multipart/form-data">
       @csrf
       <input type="hidden" name="cycle" value="{{ $cycle }}">
+      <input type="hidden" name="montant_vu" value="{{ $montants['ttc'] }}">
 
       <div>
         @if ($errors->any())
           <div class="cm-bloc cm-alerte" style="border-color:#fde68a">
             <strong>Votre commande n'a pas été enregistrée.</strong>
             Corrigez les champs signalés ci-dessous, puis renvoyez-la.
+            @error('montant_vu')<br>{{ $message }}@enderror
           </div>
         @endif
 

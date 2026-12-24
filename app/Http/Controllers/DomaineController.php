@@ -11,6 +11,7 @@ use App\Models\TarifDomaine;
 use App\Services\Domaines\CommandesDomaine;
 use App\Services\Domaines\RechercheDomaine;
 use App\Services\TarifPasserelle;
+use App\Support\Marque;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
@@ -30,7 +31,7 @@ class DomaineController extends Controller
     {
         $saisie = $this->texte($request, 'q', 100);
 
-        return view('domaines.recherche', [
+        return view(Marque::courante()->vue('domaines.recherche'), [
             'q' => $saisie,
             'recherche' => $saisie === '' ? null : $this->recherche->chercher($saisie),
             'tarifs' => TarifDomaine::enVente(),
@@ -46,10 +47,10 @@ class DomaineController extends Controller
         $nom = NomDomaine::lire($saisie, $tarifs->pluck('extension')->all());
 
         if ($nom) {
-            return redirect()->route('domaines.commande', ['nom' => (string) $nom, 'type' => 'transfert']);
+            return redirect()->to(Marque::courante()->lien('domaines.commande', ['nom' => (string) $nom, 'type' => 'transfert']));
         }
 
-        return view('domaines.transfert', [
+        return view(Marque::courante()->vue('domaines.transfert'), [
             'saisie' => $saisie,
             'tarifs' => $tarifs,
             'whatsapp' => $this->whatsapp(),
@@ -61,12 +62,12 @@ class DomaineController extends Controller
         [$type, $nom, $tarif] = $this->demande($request);
 
         if (! $nom) {
-            return redirect()->route('domaines.recherche', ['q' => $this->texte($request, 'nom', 100)]);
+            return redirect()->to(Marque::courante()->lien('domaines.recherche', ['q' => $this->texte($request, 'nom', 100)]));
         }
 
         $montants = $tarif->montants($type);
 
-        return view('domaines.commande', [
+        return view(Marque::courante()->vue('domaines.commande'), [
             'type' => $type,
             'nom' => (string) $nom,
             'tarif' => $tarif,
@@ -81,8 +82,8 @@ class DomaineController extends Controller
         [$type, $nom, $tarif] = $this->demande($request);
 
         if (! $nom) {
-            return redirect()->route('domaines.recherche')
-                ->withErrors(['nom' => 'Ce nom de domaine n\'est pas valide.']);
+            return redirect()->to(Marque::courante()->lien('domaines.recherche'))
+                ->withErrors(['nom' => Marque::courante()->mot('Ce nom de domaine n\'est pas valide.')]);
         }
 
         $montants = $tarif->montants($type);
@@ -101,32 +102,32 @@ class DomaineController extends Controller
             'pays' => ['required', Rule::in(array_keys(config('domaines.pays')))],
             'code_transfert' => [Rule::requiredIf($type === 'transfert'), 'nullable', 'string', 'max:255'],
             'conditions' => 'accepted',
-        ] + $this->reglesPaiement($this->tarifs, $montants['ttc'], $tarif->devise), [
+        ] + $this->reglesPaiement($this->tarifs, $montants['ttc'], $tarif->devise), $this->traduire([
             'telephone.regex' => 'Indiquez le numéro avec l\'indicatif du pays, par exemple +509 3700 0000.',
             'conditions.accepted' => 'Confirmez que ces informations sont exactes.',
             'required' => 'Ce champ est obligatoire.',
-        ] + $this->messagesPaiement());
+        ] + $this->messagesPaiement()));
 
         if ($type === 'enregistrement') {
             try {
                 if (! $this->recherche->estCommandable($nom, $tarif)) {
-                    return redirect()->route('domaines.recherche', ['q' => (string) $nom])
-                        ->withErrors(['nom' => "{$nom} n'est plus disponible. Choisissez-en un autre."]);
+                    return redirect()->to(Marque::courante()->lien('domaines.recherche', ['q' => (string) $nom]))
+                        ->withErrors(['nom' => Marque::courante()->mot(':nom n\'est plus disponible. Choisissez-en un autre.', ['nom' => (string) $nom])]);
                 }
             } catch (RegistraireException $e) {
                 Log::warning('Commande de domaine impossible', ['motif' => $e->getMessage()]);
 
                 return back()->withInput($request->except('code_transfert'))->withErrors([
-                    'nom' => 'La disponibilité ne peut pas être vérifiée en ce moment. Réessayez dans quelques minutes.',
+                    'nom' => Marque::courante()->mot('La disponibilité ne peut pas être vérifiée en ce moment. Réessayez dans quelques minutes.'),
                 ]);
             }
         } elseif (Domaine::occupant($tarif->registraire->environnement)->where('nom', (string) $nom)->exists()) {
             return back()->withInput($request->except('code_transfert'))
-                ->withErrors(['nom' => 'Ce domaine est déjà géré par GOVIBE. Renouvelez-le depuis votre espace client.']);
+                ->withErrors(['nom' => Marque::courante()->mot('Ce domaine est déjà géré par :marque. Renouvelez-le depuis votre espace client.')]);
         } elseif (CommandeDomaine::reservantes()->where('environnement', $tarif->registraire->environnement)
             ->where('nom', (string) $nom)->exists()) {
             return back()->withInput($request->except('code_transfert'))
-                ->withErrors(['nom' => 'Une demande est déjà en cours pour ce domaine.']);
+                ->withErrors(['nom' => Marque::courante()->mot('Une demande est déjà en cours pour ce domaine.')]);
         }
 
         return $this->passerEtPayer($request, $this->commandes, fn ($passerelle) => [
@@ -163,12 +164,12 @@ class DomaineController extends Controller
         $commande = CommandeDomaine::find(session('commande_domaine_id'));
 
         if (! $commande) {
-            return redirect()->route('domaines.recherche');
+            return redirect()->to(Marque::courante()->lien('domaines.recherche'));
         }
 
         $request->session()->reflash();
 
-        return view('domaines.merci', [
+        return view(Marque::courante()->vue('domaines.merci'), [
             'commande' => $commande,
             'avertissement' => session('avertissement'),
             'whatsapp' => $this->whatsapp(),

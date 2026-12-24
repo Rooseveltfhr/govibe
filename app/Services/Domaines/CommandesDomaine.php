@@ -16,6 +16,7 @@ use App\Paiement\ResultatInitiation;
 use App\Services\DossierClient;
 use App\Services\PaiementService;
 use App\Services\TarifPasserelle;
+use App\Support\Marque;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,8 @@ class CommandesDomaine
         ?string $ip = null,
     ): CommandeDomaine {
         $montants = $tarif->montants($type);
+        // Un renouvellement garde la marque et la langue de l'achat d'origine.
+        $marque = $domaine ? Marque::de($domaine->commandes()->latest('id')->first()) : Marque::courante();
         $reglement = $this->tarifs->pour($passerelle, $montants['ttc'], $tarif->devise)
             ?? throw new \DomainException('Ce moyen de paiement n\'est pas disponible. Choisissez-en un autre.');
 
@@ -58,7 +61,7 @@ class CommandesDomaine
         // contrôle du contrôleur : il est refait ici, un nom à la fois.
         return Cache::lock('commande-domaine:'.$nom, 30)->block(10, fn () => DB::transaction(function () use (
             $type, $nom, $tarif, $passerelle, $acheteur, $titulaire, $codeTransfert,
-            $domaine, $clientId, $preuve, $ip, $montants, $reglement
+            $domaine, $clientId, $preuve, $ip, $montants, $reglement, $marque
         ) {
             if ($this->nomOccupe($type, $nom, $tarif->registraire->environnement, $domaine)) {
                 throw new \DomainException('Une commande est déjà en cours pour ce domaine.');
@@ -95,6 +98,8 @@ class CommandesDomaine
                 'statut' => 'paiement_attente',
                 'cle_idempotence' => (string) Str::uuid(),
                 'ip' => $ip,
+                'marque' => $marque->cle,
+                'langue' => $marque->langue,
             ]);
 
             $recu = $preuve ? $this->enregistrerPreuve($commande, $passerelle, $preuve) : null;

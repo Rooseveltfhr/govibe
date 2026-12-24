@@ -159,9 +159,25 @@ class DomaineController extends Controller
         $code = null;
 
         $reponse = $this->agir($domaine, 'code_depart_donne', function ($api) use ($domaine, &$code) {
+            $etaitVerrouille = $domaine->verrouille;
             $api->deverrouiller($domaine->nom);
             $domaine->update(['verrouille' => false]);
-            $code = $api->codeTransfert($domaine->nom);
+
+            try {
+                $code = $api->codeTransfert($domaine->nom);
+            } catch (\Throwable $e) {
+                // Sans code, le client ne part pas : son domaine ne doit pas
+                // rester ouvert à un transfert. L'état local ne revient à
+                // « verrouillé » que si le registraire a bien refermé.
+                if ($etaitVerrouille) {
+                    rescue(function () use ($api, $domaine) {
+                        $api->verrouiller($domaine->nom);
+                        $domaine->update(['verrouille' => true]);
+                    });
+                }
+
+                throw $e;
+            }
         }, 'Domaine déverrouillé. Donnez le code ci-dessous à votre nouveau registraire.');
 
         return $code ? $reponse->with('code_depart', $code) : $reponse;

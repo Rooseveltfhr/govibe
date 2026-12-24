@@ -661,6 +661,28 @@ class DomaineTest extends TestCase
         $this->assertSame('actif', $d->refresh()->statut);
     }
 
+    public function test_une_mauvaise_cle_est_reconnue_meme_avec_deux_domaines(): void
+    {
+        $d = $this->domaineLivre();
+        Domaine::create(['nom' => 'dezyem.com'] + $d->only('extension', 'client_id', 'registraire_id', 'environnement'));
+        $this->api->domaines = [];
+        for ($i = 0; $i < 4; $i++) {
+            $this->artisan('domaines:synchroniser');
+        }
+        $this->assertSame(2, Domaine::geres()->count());
+    }
+
+    public function test_un_code_de_transfert_en_panne_reverrouille_le_domaine(): void
+    {
+        $d = $this->domaineLivre();
+        $d->update(['verrouille' => true]);
+        $this->actingAs($this->compte(), 'client');
+        $this->api->pannes = ['/:getAuthCode/' => 503];
+        $this->post(route('portail.domaines.partir', $d), ['mot_de_passe' => 'MotDePasse2026'])->assertSessionHasErrors();
+        $this->assertTrue($d->refresh()->verrouille);
+        $this->assertTrue($this->api->domaines[$d->nom]['locked']);
+    }
+
     public function test_une_mauvaise_cle_ne_retire_pas_tous_les_domaines(): void
     {
         $d = $this->domaineLivre();

@@ -57,6 +57,8 @@ use App\Models\Plan;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
+require __DIR__.'/voadix.php';
+
 // Public routes
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/about', [PageController::class, 'about'])->name('about');
@@ -97,10 +99,10 @@ Route::get('/fiche-technique/merci/{fiche}', [FicheTechniqueController::class, '
 // requêtes : le paiement est retrouvé par son identifiant interne, puis le
 // verdict est redemandé à la passerelle.
 Route::get('/paiement/retour/{paiement}', [PaiementRetourController::class, 'retour'])
-    ->middleware('throttle:30,1')->name('paiement.retour');
+    ->middleware('throttle:30,1,paiement-retour')->name('paiement.retour');
 Route::post('/paiement/notification/{paiement}', [PaiementRetourController::class, 'notification'])
     ->withoutMiddleware(ValidateCsrfToken::class)
-    ->middleware('throttle:60,1')->name('paiement.notification');
+    ->middleware('throttle:60,1,paiement-notification')->name('paiement.notification');
 
 // LANDRY — service de lavage. URL courte pour la publicité : /landry
 Route::get('/landry', [LandryController::class, 'index'])->name('landry.index');
@@ -133,7 +135,7 @@ Route::get('/agents-ia/confirmation', [AgentIaController::class, 'confirmation']
 Route::get('/commande/merci', [CommandeAbonnementController::class, 'merci'])->name('abonnements.merci');
 Route::get('/commande/{plan}', [CommandeAbonnementController::class, 'commande'])->name('abonnements.commande');
 Route::post('/commande/{plan}', [CommandeAbonnementController::class, 'store'])
-    ->middleware('throttle:10,10')
+    ->middleware('throttle:10,10,abonnements-commande')
     ->name('abonnements.store');
 
 // Adresses courtes pour la publicité : /sites-web, /vps, /certificat-ssl…
@@ -146,11 +148,11 @@ Route::get('/{service}', [CommandeAbonnementController::class, 'index'])
 // Noms de domaine : recherche en direct chez le registraire, puis achat. La
 // recherche est limitée par visiteur : chaque requête consomme un quota partagé.
 Route::get('/domaines/recherche', [DomaineController::class, 'recherche'])
-    ->middleware('throttle:20,1')->name('domaines.recherche');
+    ->middleware('throttle:20,1,domaines-recherche')->name('domaines.recherche');
 Route::get('/domaines/transfert', [DomaineController::class, 'transfert'])->name('domaines.transfert');
 Route::get('/domaines/commande', [DomaineController::class, 'commande'])->name('domaines.commande');
 Route::post('/domaines/commande', [DomaineController::class, 'store'])
-    ->middleware('throttle:10,10')->name('domaines.store');
+    ->middleware('throttle:10,10,domaines-commande')->name('domaines.store');
 Route::get('/domaines/merci', [DomaineController::class, 'merci'])->name('domaines.merci');
 
 // Enquête sur les besoins des entreprises haïtiennes. Adresse courte, à

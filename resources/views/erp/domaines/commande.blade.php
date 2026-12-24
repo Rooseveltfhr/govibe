@@ -13,6 +13,7 @@
         'Client' => $commande->nom_complet.($commande->entreprise ? ' — '.$commande->entreprise : ''),
         'E-mail' => $commande->email,
         'WhatsApp' => $commande->whatsapp,
+        'Site' => \App\Support\Marque::de($commande)->nom().' ('.strtoupper($commande->langue ?? 'fr').')',
         'Reçue le' => $commande->created_at->format('d/m/Y à H:i'),
         'Prix' => $h($commande->montant_ttc).' '.$commande->devise,
         'À régler' => $commande->montant_affiche.' par '.$commande->passerelle_nom,

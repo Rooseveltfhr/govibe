@@ -67,6 +67,7 @@ class NotificationService
         string  $htmlBody,
         ?string $contextType = null,
         ?int    $contextId   = null,
+        ?string $expediteur  = null,
     ): bool {
         $log     = $this->startLog('email', $to, $name, $subject, strip_tags($htmlBody), $contextType, $contextId);
         $success = false;
@@ -74,10 +75,10 @@ class NotificationService
 
         try {
             $prevTimeout = ini_set('default_socket_timeout', 10);
-            Mail::html($htmlBody, function ($mail) use ($to, $name, $subject) {
+            Mail::html($htmlBody, function ($mail) use ($to, $name, $subject, $expediteur) {
                 $mail->to($to, $name)
                      ->subject($subject)
-                     ->from(config('mail.from.address'), config('mail.from.name'));
+                     ->from(config('mail.from.address'), $expediteur ?? config('mail.from.name'));
             });
             ini_set('default_socket_timeout', $prevTimeout);
             $success = true;

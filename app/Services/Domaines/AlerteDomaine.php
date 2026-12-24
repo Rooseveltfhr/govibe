@@ -6,6 +6,7 @@ use App\Models\CommandeDomaine;
 use App\Models\Domaine;
 use App\Models\Registraire;
 use App\Services\NotificationService;
+use App\Support\Marque;
 
 /**
  * Les messages du module. Chaque envoi est isolé (rescue) : un courriel qui ne
@@ -17,48 +18,48 @@ class AlerteDomaine
 
     public function domaineLivre(CommandeDomaine $c): void
     {
-        $echeance = $c->domaine?->expire_le?->format('d/m/Y');
+        $m = Marque::de($c);
+        $nom = ['nom' => $c->nom];
+        $echeance = $m->date($c->domaine?->expire_le);
+        $renouvele = $c->type === 'renouvellement';
 
-        $this->client($c, $c->type === 'renouvellement'
-            ? "Votre domaine {$c->nom} est renouvelé"
-            : "Votre domaine {$c->nom} est actif", array_filter([
-                $c->type === 'renouvellement'
-                    ? "Le domaine {$c->nom} est renouvelé pour 12 mois."
-                    : "Le domaine {$c->nom} est enregistré à votre nom.",
-                $echeance ? "Prochaine échéance : {$echeance}." : null,
-                $c->type !== 'renouvellement'
-                    ? 'Vous allez peut-être recevoir un message du registraire vous demandant de confirmer votre adresse e-mail : cliquez sur son lien, sinon le domaine peut être suspendu.'
-                    : null,
-                'Gérez-le depuis votre espace client : '.route('portail.domaines.index'),
-            ]));
+        $this->client($c, $m->mot($renouvele ? 'Votre domaine :nom est renouvelé' : 'Votre domaine :nom est actif', $nom), array_filter([
+            $m->mot($renouvele ? 'Le domaine :nom est renouvelé pour 12 mois.' : 'Le domaine :nom est enregistré à votre nom.', $nom),
+            $echeance ? $m->mot('Prochaine échéance : :date.', ['date' => $echeance]) : null,
+            $renouvele ? null
+                : $m->mot('Vous allez peut-être recevoir un message du registraire vous demandant de confirmer votre adresse e-mail : cliquez sur son lien, sinon le domaine peut être suspendu.'),
+            $m->mot('Gérez-le depuis votre espace client : :lien', ['lien' => Marque::lienGovibe('portail.domaines.index')]),
+        ]));
     }
 
     public function transfertLance(CommandeDomaine $c): void
     {
-        $this->client($c, "Transfert de {$c->nom} lancé", [
-            "Le transfert de {$c->nom} vers GOVIBE est lancé. Il prend généralement de 5 à 7 jours.",
-            'Votre site et vos e-mails continuent de fonctionner pendant ce temps.',
+        $m = Marque::de($c);
+
+        $this->client($c, $m->mot('Transfert de :nom lancé', ['nom' => $c->nom]), [
+            $m->mot('Le transfert de :nom vers :marque est lancé. Il prend généralement de 5 à 7 jours.', ['nom' => $c->nom]),
+            $m->mot('Votre site et vos e-mails continuent de fonctionner pendant ce temps.'),
         ]);
     }
 
     public function rappel(Domaine $d, int $jours): void
     {
-        $date = $d->expire_le->format('d/m/Y');
-        $lien = route('portail.domaines.show', $d);
+        $m = Marque::de($d->commandes()->latest('id')->first());
+        $v = ['nom' => $d->nom, 'date' => $m->date($d->expire_le), 'jours' => $jours, 'lien' => Marque::lienGovibe('portail.domaines.show', $d)];
         $lignes = [
-            "Votre domaine {$d->nom} expire le {$date} (dans {$jours} jour".($jours > 1 ? 's' : '').').',
-            'Sans renouvellement, votre site et vos adresses e-mail cesseront de fonctionner, et un tiers pourra acheter le nom.',
-            'Renouveler : '.$lien,
+            $m->mot($jours > 1 ? 'Votre domaine :nom expire le :date (dans :jours jours).' : 'Votre domaine :nom expire le :date (dans 1 jour).', $v),
+            $m->mot('Sans renouvellement, votre site et vos adresses e-mail cesseront de fonctionner, et un tiers pourra acheter le nom.'),
+            $m->mot('Renouveler : :lien', $v),
         ];
         $client = $d->client;
 
         if (filled($client?->email)) {
-            $this->courriel($client->email, $client->name, "{$d->nom} expire le {$date}", $lignes, 'domaine', $d->id);
+            $this->courriel($client->email, $client->name, $m->mot(':nom expire le :date', $v), $lignes, 'domaine', $d->id, $m);
         }
 
         if (filled($client?->phone)) {
             rescue(fn () => $this->notifications->whatsapp(
-                $client->phone, "GOVIBE\n\n".implode("\n\n", $lignes), $client->name, 'domaine', $d->id,
+                $client->phone, $m->nom()."\n\n".implode("\n\n", $lignes), $client->name, 'domaine', $d->id,
             ));
         }
     }
@@ -68,7 +69,7 @@ class AlerteDomaine
         $this->equipe("Commande {$c->reference} à vérifier", [
             "{$c->type_libelle} de {$c->nom} — payée, non livrée.",
             'Motif : '.$c->motif,
-            route('erp.domaines.commande', $c),
+            Marque::lienGovibe('erp.domaines.commande', $c),
         ]);
     }
 
@@ -96,7 +97,7 @@ class AlerteDomaine
     /** @param array<int, string> $lignes */
     private function client(CommandeDomaine $c, string $sujet, array $lignes): void
     {
-        $this->courriel($c->email, $c->nom_complet, $sujet, $lignes, 'commande_domaine', $c->id);
+        $this->courriel($c->email, $c->nom_complet, $sujet, $lignes, 'commande_domaine', $c->id, Marque::de($c));
     }
 
     /** @param array<int, string> $lignes */
@@ -109,9 +110,10 @@ class AlerteDomaine
     }
 
     /** @param array<int, string> $lignes */
-    private function courriel(string $a, string $nom, string $sujet, array $lignes, string $contexte, ?int $id): void
+    private function courriel(string $a, string $nom, string $sujet, array $lignes, string $contexte, ?int $id, ?Marque $marque = null): void
     {
         rescue(fn () => $this->notifications->email($a, $nom, $sujet,
-            view('emails.domaine', ['sujet' => $sujet, 'nom' => $nom, 'lignes' => $lignes])->render(), $contexte, $id));
+            view('emails.domaine', ['sujet' => $sujet, 'nom' => $nom, 'lignes' => $lignes, 'marque' => $marque ?? new Marque])->render(),
+            $contexte, $id, $marque?->estVoadix() ? $marque->nom() : null));
     }
 }

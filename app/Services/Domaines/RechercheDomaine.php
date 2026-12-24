@@ -8,6 +8,7 @@ use App\Domaines\Registraires\RegistraireException;
 use App\Models\CommandeDomaine;
 use App\Models\Domaine;
 use App\Models\TarifDomaine;
+use App\Support\Marque;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -34,8 +35,8 @@ class RechercheDomaine
 
         if ($noms->isEmpty()) {
             return ['demande' => null, 'resultats' => [], 'erreur' => $tarifs->isEmpty()
-                ? 'La recherche de domaines n\'est pas ouverte en ce moment.'
-                : 'Ce nom n\'est pas valide. Utilisez des lettres, des chiffres et des tirets.'];
+                ? Marque::courante()->mot('La recherche de domaines n\'est pas ouverte en ce moment.')
+                : Marque::courante()->mot('Ce nom n\'est pas valide. Utilisez des lettres, des chiffres et des tirets.')];
         }
 
         try {
@@ -44,7 +45,7 @@ class RechercheDomaine
             Log::warning('Recherche de domaine impossible', ['motif' => $e->getMessage()]);
 
             return ['demande' => (string) $noms->first(), 'resultats' => [],
-                'erreur' => 'La vérification est indisponible pour le moment. Réessayez dans quelques minutes.'];
+                'erreur' => Marque::courante()->mot('La vérification est indisponible pour le moment. Réessayez dans quelques minutes.')];
         }
 
         // Le registraire d'une extension est en panne : les autres se vendent.
@@ -62,7 +63,7 @@ class RechercheDomaine
                 'tarif' => $tarifs[$n->extension],
             ])->all(),
             'erreur' => $illisibles->isEmpty() ? null
-                : 'Nous n\'avons pas pu vérifier '.$illisibles->implode(', ').' en ce moment. Réessayez dans quelques minutes.',
+                : Marque::courante()->mot('Nous n\'avons pas pu vérifier :noms en ce moment. Réessayez dans quelques minutes.', ['noms' => $illisibles->implode(', ')]),
         ];
     }
 

@@ -13,12 +13,13 @@ class Plan extends Model
         'slug', 'service', 'nom', 'description',
         'prix_mensuel', 'prix_annuel', 'devise', 'tca_taux',
         'quotas', 'fonctionnalites', 'essai_jours', 'sur_devis',
-        'actif', 'mis_en_avant', 'ordre',
+        'actif', 'mis_en_avant', 'ordre', 'traductions',
     ];
 
     protected $casts = [
         'quotas' => 'array',
         'fonctionnalites' => 'array',
+        'traductions' => 'array',
         'prix_mensuel' => 'decimal:2',
         'prix_annuel' => 'decimal:2',
         'tca_taux' => 'decimal:2',
@@ -110,6 +111,15 @@ class Plan extends Model
     public function scopePourService(Builder $q, string $service): Builder
     {
         return $q->where('service', $service);
+    }
+
+    /**
+     * Le champ dans la langue demandée, ou le français saisi dans l'ERP :
+     * mieux vaut une offre non traduite qu'une offre sans nom.
+     */
+    public function traduit(string $champ, string $langue): mixed
+    {
+        return ($this->traductions[$langue][$champ] ?? null) ?: $this->{$champ};
     }
 
     /** Prix du cycle demandé, ou null si le plan est sur devis. */

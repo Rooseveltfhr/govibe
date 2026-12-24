@@ -16,6 +16,7 @@
         </button>
         <ul class="sv-menu" id="sv-{{ $cle }}">
           @foreach ($famille['liens'] as $i => $lien)
+            @continue($lien['hors_menu'] ?? false)
             <li><a href="{{ isset($lien['route']) ? route($lien['route']) : route('abonnements.service', $lien['segment']) }}">
               <i class="fas {{ $lien['icone'] }}" aria-hidden="true"></i>
               <span data-i18n="sv_{{ $cle }}_{{ $i }}">{{ $lien['nom']['fr'] }}</span>
