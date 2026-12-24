@@ -90,6 +90,7 @@ class TarifDomaine extends Model
     {
         return match (true) {
             $this->prix('enregistrement') === null || $this->prix('renouvellement') === null => 'Prix de vente incomplet.',
+            $this->prix('enregistrement') <= 0 || $this->prix('renouvellement') <= 0 => 'Le prix de vente doit dépasser zéro.',
             $this->cout('enregistrement') === null || $this->cout('renouvellement') === null => $this->registraire->estManuel()
                 ? 'Coût à saisir.' : 'Coût pas encore relu chez le registraire.',
             $this->marge('enregistrement') < 0 => 'L\'enregistrement est vendu à perte.',
@@ -100,7 +101,7 @@ class TarifDomaine extends Model
 
     public function transfertPossible(): bool
     {
-        return $this->marge('transfert') !== null && $this->marge('transfert') >= 0;
+        return $this->prix('transfert') > 0 && $this->marge('transfert') !== null && $this->marge('transfert') >= 0;
     }
 
     /** Ce que le visiteur peut réellement acheter en ce moment. */

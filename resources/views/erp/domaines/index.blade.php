@@ -78,7 +78,14 @@
                         <td class="px-5 py-3 font-semibold text-gray-800 dark:text-gray-100">{{ $d->nom }}@if ($d->environnement === 'test')<span class="text-xs text-amber-600 font-normal"> (test)</span>@endif</td>
                         <td class="px-4 py-3"><a class="text-red-500" href="{{ route('erp.crm.clients.show', $d->client) }}">{{ $d->client->name }}</a></td>
                         <td class="px-4 py-3 text-gray-700 dark:text-gray-200 tabular-nums">{{ $d->expire_le?->format('d/m/Y') ?? 'Inconnue' }}</td>
-                        <td class="px-4 py-3">@include('erp.domaines._statut', ['statut' => $d->estExpire() ? 'a_verifier' : $d->statut, 'libelle' => $d->statut_libelle])</td>
+                        <td class="px-4 py-3">@include('erp.domaines._statut', ['statut' => $d->estExpire() ? 'a_verifier' : $d->statut, 'libelle' => $d->statut_libelle])
+                            @if ($d->registraire->estManuel())
+                                <details class="mt-2 text-xs text-gray-600 dark:text-gray-300"><summary class="cursor-pointer">Corriger</summary>
+                                    <form method="POST" action="{{ route('erp.domaines.corriger', $d) }}" class="mt-2 space-y-2">@csrf @method('PUT')
+                                        <label class="block">Échéance <input type="date" name="expire_le" required value="{{ $d->expire_le?->toDateString() }}" class="border border-gray-200 rounded-lg px-2 py-1 dark:bg-slate-700 dark:border-slate-600"></label>
+                                        <label class="flex items-center gap-2"><input type="checkbox" name="sorti" value="1" @checked($d->statut === 'sorti')> N'est plus chez GOVIBE : le nom peut être revendu</label>
+                                        <button class="text-red-500 font-semibold">Enregistrer</button></form></details>
+                            @endif</td>
                     </tr>
                 @empty
                     <tr><td class="px-5 py-10 text-center text-gray-400">Aucun domaine géré pour le moment.</td></tr>

@@ -271,6 +271,14 @@ class ExecutionDomaine
                     throw new \DomainException('Indiquez l\'échéance donnée par le registre.');
                 }
 
+                // Douze mois sont vendus : au-delà, c'est une faute de frappe,
+                // et aucun registre ne viendrait la corriger ensuite.
+                $base = $commande->type === 'renouvellement' ? ($commande->domaine?->expire_le ?? now()) : now();
+
+                if ($commande->type !== 'transfert' && $expireLe->gt($base->copy()->addMonths(14))) {
+                    throw new \DomainException('Cette échéance dépasse les douze mois vendus. Vérifiez l\'année.');
+                }
+
                 $info = new InfoDomaine($commande->nom, $expireLe, $commande->domaine?->serveurs ?? [], false);
             } else {
                 try {

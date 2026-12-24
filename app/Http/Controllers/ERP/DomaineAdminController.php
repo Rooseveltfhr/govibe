@@ -7,6 +7,7 @@ use App\Domaines\RegistreRegistraires;
 use App\Http\Controllers\Controller;
 use App\Models\CommandeDomaine;
 use App\Models\Domaine;
+use App\Models\EvenementDomaine;
 use App\Models\Registraire;
 use App\Models\TarifDomaine;
 use App\Services\Domaines\CommandesDomaine;
@@ -24,7 +25,7 @@ class DomaineAdminController extends Controller
     {
         $q = is_string($request->query('q')) ? trim($request->query('q')) : '';
         $commandes = CommandeDomaine::latest('id');
-        $domaines = Domaine::with('client')->orderBy('expire_le');
+        $domaines = Domaine::with(['client', 'registraire'])->orderBy('expire_le');
 
         if ($q !== '') {
             $commandes->where(fn ($w) => $w->where('nom', 'like', "%{$q}%")
@@ -83,6 +84,29 @@ class DomaineAdminController extends Controller
             ),
             'Commande livrée.',
         );
+    }
+
+    /**
+     * Registre sans API : personne d'autre ne peut corriger une échéance ni
+     * constater qu'un nom est perdu, et il resterait invendable pour toujours.
+     */
+    public function corriger(Request $request, Domaine $domaine)
+    {
+        abort_unless($domaine->registraire->estManuel(), 404);
+
+        $valide = $request->validate([
+            'expire_le' => 'required|date|after:2000-01-01|before:'.now()->addYears(10)->toDateString(),
+        ]);
+
+        $avant = $domaine->only('statut', 'expire_le');
+        $domaine->update([
+            'expire_le' => $valide['expire_le'],
+            'statut' => $request->boolean('sorti') ? 'sorti' : 'actif',
+            'dernier_rappel' => null,
+        ]);
+        EvenementDomaine::noter('corrige', 'agent', $domaine, userId: $request->user()->id, donnees: ['avant' => $avant]);
+
+        return back()->with('success', "{$domaine->nom} mis à jour.");
     }
 
     public function annuler(Request $request, CommandeDomaine $commande)

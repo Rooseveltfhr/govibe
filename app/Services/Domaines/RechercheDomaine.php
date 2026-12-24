@@ -48,6 +48,7 @@ class RechercheDomaine
         }
 
         // Le registraire d'une extension est en panne : les autres se vendent.
+        $illisibles = $noms->reject(fn ($n) => isset($etats[(string) $n]))->map(fn ($n) => (string) $n);
         $noms = $noms->filter(fn ($n) => isset($etats[(string) $n]))->values();
         $pris = $noms->groupBy(fn ($n) => $tarifs[$n->extension]->registraire->environnement)
             ->flatMap(fn ($lot, $env) => $this->dejaPris($lot->map(fn ($n) => (string) $n)->all(), $env))->all();
@@ -60,7 +61,8 @@ class RechercheDomaine
                     && $this->vendable($etats[(string) $n] ?? null, $tarifs[$n->extension]),
                 'tarif' => $tarifs[$n->extension],
             ])->all(),
-            'erreur' => null,
+            'erreur' => $illisibles->isEmpty() ? null
+                : 'Nous n\'avons pas pu vérifier '.$illisibles->implode(', ').' en ce moment. Réessayez dans quelques minutes.',
         ];
     }
 
@@ -119,12 +121,16 @@ class RechercheDomaine
             $donnees = Cache::get($cle);
 
             if ($donnees === null) {
-                if (! RateLimiter::attempt('domaines:recherche', config('domaines.recherches_par_heure'), fn () => true, 3600)) {
-                    throw new RegistraireException('Quota horaire de recherche atteint.', RegistraireException::TEMPORAIRE);
-                }
+                $registraire = $tarifs[$lot->first()->extension]->registraire;
 
                 try {
-                    $reponse = $tarifs[$lot->first()->extension]->registraire->api()->disponibilites($liste);
+                    // Le quota est celui d'une API : un registre manuel n'en a pas.
+                    if (! $registraire->estManuel()
+                        && ! RateLimiter::attempt('domaines:recherche', config('domaines.recherches_par_heure'), fn () => true, 3600)) {
+                        throw new RegistraireException('Quota horaire de recherche atteint.', RegistraireException::TEMPORAIRE);
+                    }
+
+                    $reponse = $registraire->api()->disponibilites($liste);
                 } catch (RegistraireException $e) {
                     Log::warning('Recherche de domaine impossible', ['motif' => $e->getMessage()]);
                     $panne = $e;

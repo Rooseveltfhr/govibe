@@ -70,7 +70,7 @@ class MenuServicesTest extends TestCase
         $this->get(route('abonnements.commande', $ssl))->assertOk()->assertSee('Nom de domaine concerné');
         $this->get(route('abonnements.commande', $vps))->assertOk()->assertDontSee('Nom de domaine');
         $this->post(route('abonnements.store', $ssl), [])->assertSessionHasErrors('domaine');
-        $this->assertArrayNotHasKey('domaine', $this->post(route('abonnements.store', $vps), [])->getSession()->get('errors')->toArray());
+        $this->post(route('abonnements.store', $vps), [])->assertSessionHasErrors('email')->assertSessionDoesntHaveErrors('domaine');
     }
 
     public function test_les_prix_arretes_attendent_en_brouillon(): void

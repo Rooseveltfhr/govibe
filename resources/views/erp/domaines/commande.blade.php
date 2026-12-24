@@ -49,7 +49,8 @@
         @endif
 
         @if (in_array($commande->statut, ['a_verifier', 'transfert_en_cours']))
-            @unless ($commande->registraire->estManuel())
+            {{-- Payée après son annulation, une commande manuelle n'a pas encore de facture : seule la relance la crée. --}}
+            @unless ($commande->registraire->estManuel() && $commande->invoice_id)
             <form method="POST" action="{{ route('erp.domaines.relancer', $commande) }}" class="content-card p-5 text-sm space-y-3">
                 @csrf
                 <p class="font-semibold text-gray-800 dark:text-gray-100">Relancer</p>

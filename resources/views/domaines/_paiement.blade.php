@@ -6,6 +6,9 @@
 @if (empty($moyens))
   <div class="dm-alerte" style="margin:0">Aucun moyen de paiement n'est disponible en ligne en ce moment. Contactez-nous.</div>
 @else
+  {{-- Le total affiché, pour ne jamais enregistrer un autre prix que celui que le client a vu. --}}
+  <input type="hidden" name="montant_vu" value="{{ $montants['ttc'] }}">
+  @error('montant_vu')<div class="dm-alerte" role="alert">{{ $message }}</div>@enderror
   <fieldset class="dm-champ" style="border:0;padding:0;margin:0">
     <legend>Par quel moyen payez-vous ?</legend>
     <div class="dm-moyens">

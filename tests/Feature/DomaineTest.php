@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domaines\NomDomaine;
+use App\Domaines\Registraires\RegistraireException;
 use App\Domaines\SondeDns;
 use App\Models\Client;
 use App\Models\CommandeDomaine;
@@ -1097,8 +1098,12 @@ class DomaineTest extends TestCase
     {
         $this->ouvrirHt();
         $this->api->pannes = ['/checkAvailability/' => 503];
-        $this->get('/domaines/recherche?q=lakay')->assertOk()->assertSee('lakay.ht')->assertDontSee('lakay.com');
-        $this->get('/domaines/recherche?q=lakay2.com')->assertSee('lakay2.ht')->assertDontSee('indisponible pour le moment');
+        $this->get('/domaines/recherche?q=lakay')->assertOk()->assertSee('lakay.ht')->assertSee('pas pu vérifier lakay.com');
+        $this->get('/domaines/recherche?q=lakay2.com')->assertSee('lakay2.ht')->assertSee('pas pu vérifier lakay2.com');
+
+        // Le quota de l'API ne ferme pas non plus le .ht.
+        config(['domaines.recherches_par_heure' => 0]);
+        $this->get('/domaines/recherche?q=lakay3.ht')->assertSee('À confirmer par le registre');
     }
 
     public function test_un_ht_paye_est_livre_par_l_equipe_avec_son_echeance(): void
@@ -1183,5 +1188,64 @@ class DomaineTest extends TestCase
         $this->get('/domaines/transfert?nom=www.Ansyen.com')
             ->assertRedirect(route('domaines.commande', ['nom' => 'ansyen.com', 'type' => 'transfert']));
         $this->get('/domaines/transfert?nom=ansyen.zzz')->assertOk()->assertSee('ne se transfère pas encore');
+    }
+
+    public function test_une_panne_dns_ne_fait_pas_passer_un_ht_pour_libre(): void
+    {
+        $this->ouvrirHt();
+        $this->mock(SondeDns::class, fn ($m) => $m->shouldReceive('estDelegue')
+            ->andThrow(new RegistraireException('DNS muet', RegistraireException::TEMPORAIRE)));
+        $this->post('/domaines/commande', $this->formulaire(['nom' => 'lakay.ht']))->assertSessionHasErrors('nom');
+        $this->assertSame(0, CommandeDomaine::count());
+    }
+
+    public function test_un_ht_mal_date_se_corrige_et_un_ht_perdu_se_revend(): void
+    {
+        $this->ouvrirHt();
+        $c = $this->payer($this->commander(['nom' => 'lakay.ht']));
+        $this->actingAs($this->admin());
+        $this->post(route('erp.domaines.rattacher', $c), ['expire_le' => now()->addYears(9)->toDateString()])->assertSessionHasErrors('commande');
+        $this->post(route('erp.domaines.rattacher', $c), ['expire_le' => now()->addYear()->toDateString()])->assertSessionHasNoErrors();
+        $d = Domaine::where('nom', 'lakay.ht')->sole();
+        $this->get(route('erp.domaines.index'))->assertOk()->assertSee('Corriger');
+        $this->put(route('erp.domaines.corriger', $d), ['expire_le' => now()->addMonths(6)->toDateString()])->assertSessionHasNoErrors();
+        $this->assertTrue($d->refresh()->expire_le->isSameDay(now()->addMonths(6)));
+
+        $this->put(route('erp.domaines.corriger', $d), ['expire_le' => now()->subDay()->toDateString(), 'sorti' => '1'])->assertSessionHasNoErrors();
+        $n = $this->payer($this->commander(['nom' => 'lakay.ht', 'email' => 'lot@exemple.ht']));
+        $this->actingAs($this->admin())->post(route('erp.domaines.rattacher', $n), ['expire_le' => now()->addYear()->toDateString()])->assertSessionHasNoErrors();
+        $this->assertSame($n->refresh()->client_id, $d->refresh()->client_id);
+
+        $this->domaineLivre();
+        $com = Domaine::where('extension', 'com')->sole();
+        $this->actingAs($this->admin())->put(route('erp.domaines.corriger', $com), ['expire_le' => now()->toDateString()])->assertNotFound();
+    }
+
+    public function test_un_ht_paye_apres_annulation_se_relance_puis_se_livre(): void
+    {
+        $this->ouvrirHt();
+        $c = $this->commander(['nom' => 'lakay.ht']);
+        app(CommandesDomaine::class)->annuler($c, 'Jamais réglée');
+        $c = $this->payer($c);
+        $this->assertSame('a_verifier', $c->statut);
+        $this->assertNull($c->invoice_id);
+        $this->actingAs($this->admin())->get(route('erp.domaines.commande', $c))->assertSee('Relancer');
+        $this->post(route('erp.domaines.relancer', $c))->assertSessionHasNoErrors();
+        $this->assertNotNull($c->refresh()->invoice_id);
+        $this->post(route('erp.domaines.rattacher', $c), ['expire_le' => now()->addYear()->toDateString()])->assertSessionHasNoErrors();
+        $this->assertSame('livree', $c->refresh()->statut);
+    }
+
+    public function test_un_prix_nul_ou_change_pendant_la_saisie_est_refuse(): void
+    {
+        $t = $this->ouvrirLaVente();
+        $this->get(route('domaines.commande', ['nom' => 'boulanjriayiti.com']))->assertSee('name="montant_vu" value="24"', false);
+        $t->update(['prix_enregistrement' => 27]);
+        $this->post('/domaines/commande', $this->formulaire(['montant_vu' => '24']))->assertSessionHasErrors('montant_vu');
+        $this->assertSame(0, CommandeDomaine::count());
+        $this->post('/domaines/commande', $this->formulaire(['montant_vu' => '27']))->assertSessionHasNoErrors();
+
+        $t->update(['cout_enregistrement' => 0, 'frais_enregistrement' => 0]);
+        $this->assertStringContainsString('zéro', $t->refresh()->obstacle());
     }
 }

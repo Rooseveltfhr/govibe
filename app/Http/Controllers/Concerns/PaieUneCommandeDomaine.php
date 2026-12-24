@@ -27,6 +27,9 @@ trait PaieUneCommandeDomaine
             ->mapWithKeys(fn ($m) => [$m['passerelle']->code => $m['passerelle']->mode]);
 
         return [
+            // Le prix a pu suivre le coût du fournisseur pendant la saisie.
+            'montant_vu' => ['nullable', 'numeric', fn ($champ, $vu, $refus) => round((float) $vu, 2) === round($montant, 2)
+                ?: $refus('Le prix vient de changer. Vérifiez le nouveau total avant de commander. Si vous avez déjà payé, contactez-nous.')],
             'moyen_paiement' => ['required', Rule::in($modes->keys()->all())],
             // Exigée des moyens manuels seulement. Le SVG est refusé : il peut
             // porter du script exécuté par le navigateur de l'équipe.
