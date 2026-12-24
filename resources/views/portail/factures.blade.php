@@ -24,7 +24,7 @@
               <td>{{ $f->issued_date?->format('d/m/Y') ?? '—' }}</td>
               <td>{{ $f->due_date?->format('d/m/Y') ?? '—' }}</td>
               <td>{{ ucfirst((string) $f->status) }}</td>
-              <td class="num">{{ number_format((float) $f->total, 2, ',', ' ') }}</td>
+              <td class="num">{{ number_format((float) $f->total, 2, ',', ' ') }} {{ $f->devise }}</td>
             </tr>
           @endforeach
         </tbody>

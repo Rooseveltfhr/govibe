@@ -13,6 +13,8 @@ use Illuminate\Validation\Rule;
 /** Le règlement, identique pour un achat public et un renouvellement au portail. */
 trait PaieUneCommandeDomaine
 {
+    use TraduitLesMessages;
+
     /** Une saisie texte, ou une chaîne vide si le navigateur envoie autre chose. */
     private function texte(Request $request, string $champ, int $max): string
     {
@@ -49,32 +51,6 @@ trait PaieUneCommandeDomaine
     {
         return ['nullable', 'numeric', fn ($champ, $vu, $refus) => round((float) $vu, 2) === round($montant, 2)
             ?: $refus(Marque::courante()->mot('Le prix vient de changer. Vérifiez le nouveau total avant de commander. Si vous avez déjà payé, contactez-nous.'))];
-    }
-
-    /**
-     * Les messages, dans la langue du site. VOADIX reçoit aussi les règles
-     * que GOVIBE laisse au texte par défaut du cadre.
-     *
-     * @param  array<string, string>  $messages
-     * @return array<string, string>
-     */
-    private function traduire(array $messages): array
-    {
-        $marque = Marque::courante();
-
-        if ($marque->estVoadix()) {
-            $messages += [
-                'required' => 'Ce champ est obligatoire.',
-                'email' => 'Cette adresse e-mail ne semble pas valide.',
-                'max' => 'Ce texte est trop long.',
-                'in' => 'Choisissez une des options proposées.',
-                'string' => 'Cette valeur n\'est pas valide.',
-                'file' => 'Le fichier n\'a pas pu être lu. Envoyez-le de nouveau.',
-                'uploaded' => 'Le fichier n\'a pas pu être lu. Envoyez-le de nouveau.',
-            ];
-        }
-
-        return array_map(fn ($m) => $marque->mot($m), $messages);
     }
 
     private function messagesPaiement(): array

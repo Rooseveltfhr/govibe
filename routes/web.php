@@ -48,9 +48,6 @@ use App\Http\Controllers\LandryController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PaiementRetourController;
 use App\Http\Controllers\PartenaireController;
-use App\Http\Controllers\Portail\AuthController as PortailAuthController;
-use App\Http\Controllers\Portail\DomaineController as PortailDomaineController;
-use App\Http\Controllers\Portail\TableauBordController as PortailTableauBordController;
 use App\Http\Controllers\PreuvePaiementController;
 use App\Http\Controllers\SessionFormationController;
 use App\Models\Plan;
@@ -228,47 +225,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
 | renseigné ; avant, tout répond comme aujourd'hui.
 |
 */
-Route::prefix('portail')->name('portail.')->group(function () {
-
-    // Invité : deux tentatives par minute suffisent à une personne réelle et
-    // rendent le balayage d'identifiants inutilisable.
-    Route::middleware('guest:client')->group(function () {
-        Route::get('/connexion', [PortailAuthController::class, 'formulaireConnexion'])->name('connexion');
-        Route::post('/connexion', [PortailAuthController::class, 'connexion'])
-            ->middleware('throttle:10,1')->name('connexion.post');
-        Route::get('/inscription', [PortailAuthController::class, 'formulaireInscription'])->name('inscription');
-        Route::post('/inscription', [PortailAuthController::class, 'inscription'])
-            ->middleware('throttle:5,10')->name('inscription.post');
-    });
-
-    Route::get('/verification/{jeton}', [PortailAuthController::class, 'verifier'])
-        ->middleware('throttle:10,10')->name('verification');
-    Route::get('/verification', [PortailAuthController::class, 'attenteVerification'])->name('verification.attente');
-    Route::post('/deconnexion', [PortailAuthController::class, 'deconnexion'])->name('deconnexion');
-
-    // Espace authentifié : compte actif et adresse vérifiée.
-    Route::middleware('client')->group(function () {
-        Route::get('/', [PortailTableauBordController::class, 'index'])->name('tableau-bord');
-        Route::get('/services', [PortailTableauBordController::class, 'services'])->name('services');
-        Route::get('/factures', [PortailTableauBordController::class, 'factures'])->name('factures');
-
-        Route::prefix('domaines')->name('domaines.')->group(function () {
-            Route::get('/', [PortailDomaineController::class, 'index'])->name('index');
-            Route::get('/{domaine}', [PortailDomaineController::class, 'show'])->name('show');
-            Route::get('/{domaine}/renouveler', [PortailDomaineController::class, 'formulaireRenouvellement'])->name('renouveler');
-
-            Route::middleware('throttle:30,1')->group(function () {
-                Route::post('/{domaine}/renouveler', [PortailDomaineController::class, 'renouveler'])->name('renouveler.post');
-                Route::post('/{domaine}/dns', [PortailDomaineController::class, 'ajouterDns'])->name('dns.ajouter');
-                Route::delete('/{domaine}/dns/{id}', [PortailDomaineController::class, 'supprimerDns'])
-                    ->whereNumber('id')->name('dns.supprimer');
-                Route::post('/{domaine}/serveurs', [PortailDomaineController::class, 'serveurs'])->name('serveurs');
-                Route::post('/{domaine}/depart', [PortailDomaineController::class, 'partir'])->name('partir');
-                Route::post('/{domaine}/verrouiller', [PortailDomaineController::class, 'verrouiller'])->name('verrouiller');
-            });
-        });
-    });
-});
+Route::prefix('portail')->name('portail.')->group(fn () => (require __DIR__.'/portail.php')([
+    'connexion' => 'connexion', 'inscription' => 'inscription', 'deconnexion' => 'deconnexion',
+    'verification' => 'verification', 'oubli' => 'mot-de-passe-oublie', 'nouveau' => 'nouveau-mot-de-passe',
+    'services' => 'services', 'factures' => 'factures', 'domaines' => 'domaines',
+    'renouveler' => 'renouveler', 'serveurs' => 'serveurs', 'depart' => 'depart', 'verrouiller' => 'verrouiller',
+]));
 
 Route::prefix('erp')->name('erp.')->group(function () {
 

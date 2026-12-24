@@ -17,6 +17,6 @@
   </div>
   <p class="note">{{ __('voadix.merci_espace') }}</p>
   <div class="actions"><a class="bouton" href="{{ $m->whatsapp(__('voadix.commande_message', ['reference' => $commande->reference])) }}" target="_blank" rel="noopener">{{ __('voadix.ecrire') }}</a>
-    <a class="bouton second" href="{{ \App\Support\Marque::lienGovibe('portail.inscription') }}">{{ __('voadix.creer_compte') }}</a></div>
+    <a class="bouton second" href="{{ $m->lien('portail.inscription') }}">{{ __('voadix.creer_compte') }}</a></div>
 </div></section>
 @endsection

@@ -18,7 +18,11 @@
     </div>
     <div class="pf-stat">
       <span>Factures à régler</span>
-      <strong class="num">{{ number_format((float) $aRegler, 2, ',', ' ') }}</strong>
+      @forelse ($aRegler as $devise => $somme)
+        <strong class="num" style="display:block">{{ number_format((float) $somme, 2, ',', ' ') }} {{ $devise }}</strong>
+      @empty
+        <strong class="num">0</strong>
+      @endforelse
     </div>
     <div class="pf-stat">
       <span>Dernière connexion</span>
@@ -71,7 +75,7 @@
               <td><strong>{{ $f->reference }}</strong></td>
               <td>{{ $f->issued_date?->format('d/m/Y') ?? '—' }}</td>
               <td>{{ ucfirst((string) $f->status) }}</td>
-              <td class="num">{{ number_format((float) $f->total, 2, ',', ' ') }}</td>
+              <td class="num">{{ number_format((float) $f->total, 2, ',', ' ') }} {{ $f->devise }}</td>
             </tr>
           @endforeach
         </tbody>

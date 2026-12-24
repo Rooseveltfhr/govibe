@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Abonnement;
 use App\Models\CommandeAbonnement;
 use App\Models\CommandeDomaine;
 use App\Models\Domaine;
@@ -101,11 +102,16 @@ class VoadixTest extends TestCase
             preg_match_all("/->mot\\((?:\\$\\w+(?: > 1)? \\? )?'((?:[^'\\\\]|\\\\.)*)'(?: : '((?:[^'\\\\]|\\\\.)*)')?/", $code, $m);
             array_push($phrases, ...array_filter([...$m[1], ...$m[2]]));
         }
-        foreach (['Concerns/PaieUneCommandeDomaine', 'CommandeAbonnementController', 'DomaineController'] as $fichier) {
+        foreach (['Concerns/PaieUneCommandeDomaine', 'Concerns/TraduitLesMessages', 'CommandeAbonnementController',
+            'DomaineController', 'Portail/AuthController', 'Portail/MotDePasseController', 'Portail/DomaineController'] as $fichier) {
             // Les messages de validation : « champ.regle » => phrase.
             preg_match_all("/'[a-z_]+\\.[a-z_]+' => '((?:[^'\\\\]|\\\\.)*)',/", file_get_contents(app_path("Http/Controllers/{$fichier}.php")), $m);
             array_push($phrases, ...$m[1]);
         }
+        // Les états que l'espace client affiche.
+        array_push($phrases, ...array_values(Abonnement::statuts()), ...array_values(CommandeAbonnement::statuts()),
+            ...['Paiement en attente', 'En cours de traitement', 'Transfert en cours', 'Annulée', 'Livrée'],
+            ...['N\'est plus chez GOVIBE', 'Expiré', 'À renouveler', 'Actif']);
         $phrases = array_unique(array_map('stripslashes', $phrases));
         $this->assertGreaterThan(40, count($phrases));
 
@@ -124,7 +130,7 @@ class VoadixTest extends TestCase
             $langue = preg_match('#voadix\.test/(fr|es)\b#', $adresse, $x) ? $x[1] : 'en';
             $html = $this->get($adresse)->assertOk()->assertSee('<html lang="'.$langue.'">', false)
                 ->assertSee('hreflang="x-default"', false)
-                ->assertSee('https://govibeht.com/portail/connexion')->getContent();
+                ->getContent();
             $this->assertStringNotContainsString('voadix.', str_replace(['voadix.test', 'voadix.css'], '', strip_tags($html)));
         }
     }
@@ -202,7 +208,7 @@ class VoadixTest extends TestCase
             $this->get(self::V.$chemin)->assertNotFound()->assertSee('VOADIX');
         }
         $this->get(self::V.'/es/nada')->assertNotFound()->assertSee('Esta página no existe');
-        $this->get(self::V.'/portail/connexion')->assertRedirect('https://govibeht.com/portail/connexion');
+        $this->get(self::V.'/portail/connexion')->assertNotFound();
         $this->get(self::V.'/up')->assertOk();
         $this->get('http://www.voadix.test/fr/vps?a=1')->assertStatus(301)->assertRedirect(self::V.'/fr/vps?a=1');
 
@@ -282,8 +288,7 @@ class VoadixTest extends TestCase
         $this->assertStringContainsString('VOADIX', $mail->body);
         $this->assertStringNotContainsString('GOVIBE', $mail->body);
 
-        // Le courriel part pendant une requête VOADIX, l'espace client est chez GOVIBE.
-        $this->assertStringContainsString('https://govibeht.com/portail/domaines', $mail->body);
+        $this->assertStringContainsString(self::V.'/es/account/domains', $mail->body);
 
         // Des mois plus tard, sans requête ouverte : même marque, même langue.
         Domaine::sole()->update(['expire_le' => now()->addDays(7)]);

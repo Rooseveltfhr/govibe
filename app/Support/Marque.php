@@ -73,17 +73,19 @@ final class Marque
 
     public function lien(string $route, mixed $parametres = []): string
     {
-        return route($this->estVoadix() ? "voadix.{$this->langue}.{$route}" : $route, $parametres);
+        return $this->estVoadix()
+            ? route("voadix.{$this->langue}.{$route}", $parametres)
+            : self::lienGovibe($route, $parametres);
     }
 
-    /** L'adresse de GOVIBE, où vivent l'ERP et l'espace client des deux marques. */
+    /** L'adresse de GOVIBE, où vit l'ERP des deux marques. */
     public static function racineGovibe(): string
     {
         return 'https://'.(config('govibe.domaine_app') ?: config('govibe.domaine_vitrine'));
     }
 
     /**
-     * Lien vers l'ERP ou l'espace client. Pendant une requête VOADIX, route()
+     * Lien vers une page de GOVIBE, l'ERP surtout. Pendant une requête VOADIX, route()
      * prendrait l'hôte VOADIX, où ces pages n'existent pas.
      */
     public static function lienGovibe(string $route, mixed $parametres = []): string
@@ -97,7 +99,7 @@ final class Marque
     public function lienService(string $service): string
     {
         if (! $this->estVoadix()) {
-            return route('abonnements.service', Plan::segments()[$service]);
+            return self::lienGovibe('abonnements.service', Plan::segments()[$service]);
         }
 
         $adresse = self::adresse($service);
@@ -126,6 +128,14 @@ final class Marque
         $numero = preg_replace('/\D+/', '', (string) config($this->estVoadix() ? 'voadix.whatsapp' : 'govibe.whatsapp_verification'));
 
         return "https://wa.me/{$numero}".($texte ? '?text='.rawurlencode($texte) : '');
+    }
+
+    /** Les services que vend cette marque : ce que son espace client montre. */
+    public function services(): array
+    {
+        return $this->estVoadix()
+            ? collect(config('voadix.familles'))->collapse()->values()->all()
+            : array_keys(Plan::services());
     }
 
     /** « 1 250,50 USD » : la devise est écrite, « $ » étant ambigu en Haïti. */

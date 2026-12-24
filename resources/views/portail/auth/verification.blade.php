@@ -21,17 +21,23 @@
         n'est pas faite, votre espace reste vide.
       </p>
 
+      @if (session('succes'))<div class="pf-avis pf-avis-ok">{{ session('succes') }}</div>@endif
+
       <p style="color:#64748b;font-size:.9rem;line-height:1.7;margin:0 0 1.2rem">
-        Écrivez-nous sur WhatsApp au <strong>+509 3398-8754</strong> depuis le numéro
-        associé à votre compte, ou à <strong>contact@govibeht.com</strong> depuis cette
-        adresse, et l'équipe active la vérification.
+        Ouvrez le message que nous venons d'envoyer et cliquez sur « Confirmer mon adresse ».
+        Rien reçu ? Regardez dans les courriers indésirables, ou renvoyez-le.
       </p>
+
+      <form method="POST" action="{{ route('portail.verification.renvoyer') }}" style="margin-bottom:.9rem">
+        @csrf
+        <button type="submit" class="pf-bouton">Renvoyer le message</button>
+      </form>
 
       <a href="https://wa.me/50933988754?text={{ rawurlencode('Bonjour, je souhaite faire vérifier mon compte client GOVIBE : '.$compte->email) }}"
          target="_blank" rel="noopener"
          style="display:flex;align-items:center;justify-content:center;gap:.5rem;background:#25D366;color:#062e16;
                 font-family:'Anton',sans-serif;letter-spacing:.04em;padding:.85rem 1.4rem;border-radius:50px;text-decoration:none">
-        <i class="fab fa-whatsapp"></i> Demander la vérification
+        <i class="fab fa-whatsapp"></i> Demander de l'aide
       </a>
 
       <form method="POST" action="{{ route('portail.deconnexion') }}" style="text-align:center;margin-top:1.1rem">

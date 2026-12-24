@@ -64,6 +64,8 @@ class InvoiceController extends Controller
             'tax_amount'  => $taxAmount,
             'discount'    => $validated['discount'] ?? 0,
             'total'       => $total,
+            // Le formulaire et le PDF sont en gourdes ; la colonne vaut USD par défaut.
+            'devise'      => 'HTG',
             'status'      => 'draft',
             'issued_date' => today(),
             'due_date'    => $validated['due_date'],

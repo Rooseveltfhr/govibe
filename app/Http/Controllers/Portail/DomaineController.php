@@ -11,6 +11,7 @@ use App\Models\EvenementDomaine;
 use App\Models\TarifDomaine;
 use App\Services\Domaines\CommandesDomaine;
 use App\Services\TarifPasserelle;
+use App\Support\Marque;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -33,7 +34,7 @@ class DomaineController extends Controller
     {
         $clientId = auth('client')->user()->client_id;
 
-        return view('portail.domaines.index', [
+        return view(Marque::courante()->vue('portail.domaines.index'), [
             'domaines' => Domaine::where('client_id', $clientId)->orderBy('expire_le')->paginate(25),
             'commandes' => CommandeDomaine::where('client_id', $clientId)
                 ->whereNotIn('statut', ['livree', 'annulee'])->latest()->limit(50)->get(),
@@ -51,11 +52,11 @@ class DomaineController extends Controller
                 $dns = $domaine->registraire->api()->enregistrementsDns($domaine->nom);
             } catch (RegistraireException $e) {
                 Log::warning('Lecture DNS impossible', ['domaine' => $domaine->nom, 'motif' => $e->getMessage()]);
-                $panne = 'Les réglages DNS sont momentanément illisibles. Votre site n\'est pas affecté.';
+                $panne = $this->mot('Les réglages DNS sont momentanément illisibles. Votre site n\'est pas affecté.');
             }
         }
 
-        return view('portail.domaines.show', [
+        return view(Marque::courante()->vue('portail.domaines.show'), [
             'domaine' => $domaine,
             'dns' => $dns,
             'panne' => $panne,
@@ -80,15 +81,15 @@ class DomaineController extends Controller
             }),
             'ttl' => 'required|integer|min:300|max:86400',
             'priorite' => [Rule::requiredIf($type === 'MX'), 'nullable', 'integer', 'min:0', 'max:65535'],
-        ], [
+        ], $this->traduire([
             'hote.regex' => 'Utilisez @ pour le domaine lui-même, ou un sous-domaine comme « www ».',
             'valeur.ipv4' => 'Un enregistrement A attend une adresse IPv4, par exemple 203.0.113.10.',
             'valeur.ipv6' => 'Un enregistrement AAAA attend une adresse IPv6.',
             'valeur.regex' => 'Indiquez un nom d\'hôte complet, par exemple mail.exemple.com.',
-        ]);
+        ]));
 
         if ($type === 'CNAME' && $valide['hote'] === '@') {
-            return back()->withInput()->withErrors(['hote' => 'Un CNAME ne peut pas porter sur le domaine lui-même. Utilisez un enregistrement A.']);
+            return back()->withInput()->withErrors(['hote' => $this->mot('Un CNAME ne peut pas porter sur le domaine lui-même. Utilisez un enregistrement A.')]);
         }
 
         $donnees = [
@@ -100,7 +101,7 @@ class DomaineController extends Controller
         ];
 
         return $this->agir($domaine, 'dns_ajoute', fn ($api) => $api->ajouterDns($domaine->nom, $donnees),
-            'Enregistrement ajouté. Il est visible partout en quelques minutes à quelques heures.', $donnees);
+            $this->mot('Enregistrement ajouté. Il est visible partout en quelques minutes à quelques heures.'), $donnees);
     }
 
     public function supprimerDns(Domaine $domaine, int $id)
@@ -108,7 +109,7 @@ class DomaineController extends Controller
         $this->verifierTitulaire($domaine);
 
         return $this->agir($domaine, 'dns_supprime', fn ($api) => $api->supprimerDns($domaine->nom, $id),
-            'Enregistrement supprimé.', ['id' => $id]);
+            $this->mot('Enregistrement supprimé.'), ['id' => $id]);
     }
 
     public function serveurs(Request $request, Domaine $domaine)
@@ -121,16 +122,16 @@ class DomaineController extends Controller
         validator(['serveurs' => $serveurs], [
             'serveurs' => 'array|min:2|max:13',
             'serveurs.*' => ['regex:/^'.self::HOTE.'$/D'],
-        ], [
+        ], $this->traduire([
             'serveurs.min' => 'Il faut au moins deux serveurs de noms.',
             'serveurs.max' => 'Treize serveurs de noms au maximum.',
             'serveurs.*.regex' => 'Un des serveurs de noms n\'est pas valide.',
-        ])->validate();
+        ]))->validate();
 
         return $this->agir($domaine, 'serveurs_changes', function ($api) use ($domaine, $serveurs) {
             $api->definirServeurs($domaine->nom, $serveurs);
             $domaine->update(['serveurs' => $serveurs]);
-        }, 'Serveurs de noms modifiés.', ['avant' => $domaine->serveurs, 'apres' => $serveurs]);
+        }, $this->mot('Serveurs de noms modifiés.'), ['avant' => $domaine->serveurs, 'apres' => $serveurs]);
     }
 
     /**
@@ -146,13 +147,13 @@ class DomaineController extends Controller
         $cle = 'domaine-depart:'.$compte->id;
 
         if (RateLimiter::tooManyAttempts($cle, 5)) {
-            return back()->withErrors(['mot_de_passe' => 'Trop de tentatives. Réessayez dans quinze minutes.']);
+            return back()->withErrors(['mot_de_passe' => $this->mot('Trop de tentatives. Réessayez dans quinze minutes.')]);
         }
 
         if (! is_string($request->input('mot_de_passe')) || ! Hash::check($request->input('mot_de_passe'), $compte->password)) {
             RateLimiter::hit($cle, 900);
 
-            return back()->withErrors(['mot_de_passe' => 'Mot de passe incorrect.']);
+            return back()->withErrors(['mot_de_passe' => $this->mot('Mot de passe incorrect.')]);
         }
 
         RateLimiter::clear($cle);
@@ -178,7 +179,7 @@ class DomaineController extends Controller
 
                 throw $e;
             }
-        }, 'Domaine déverrouillé. Donnez le code ci-dessous à votre nouveau registraire.');
+        }, $this->mot('Domaine déverrouillé. Donnez le code ci-dessous à votre nouveau registraire.'));
 
         return $code ? $reponse->with('code_depart', $code) : $reponse;
     }
@@ -190,7 +191,7 @@ class DomaineController extends Controller
         return $this->agir($domaine, 'verrouille', function ($api) use ($domaine) {
             $api->verrouiller($domaine->nom);
             $domaine->update(['verrouille' => true]);
-        }, 'Domaine verrouillé : personne ne peut le transférer.');
+        }, $this->mot('Domaine verrouillé : personne ne peut le transférer.'));
     }
 
     public function formulaireRenouvellement(Domaine $domaine)
@@ -198,13 +199,13 @@ class DomaineController extends Controller
         $this->verifierTitulaire($domaine);
 
         if ($obstacle = $this->obstacleRenouvellement($domaine)) {
-            return redirect()->route('portail.domaines.show', $domaine)->withErrors(['renouvellement' => $obstacle]);
+            return redirect()->to(Marque::courante()->lien('portail.domaines.show', $domaine))->withErrors(['renouvellement' => $obstacle]);
         }
 
         $tarif = $this->tarif($domaine);
         $montants = $tarif->montants('renouvellement');
 
-        return view('portail.domaines.renouveler', [
+        return view(Marque::courante()->vue('portail.domaines.renouveler'), [
             'domaine' => $domaine,
             'tarif' => $tarif,
             'montants' => $montants,
@@ -217,13 +218,13 @@ class DomaineController extends Controller
         $this->verifierTitulaire($domaine);
 
         if ($obstacle = $this->obstacleRenouvellement($domaine)) {
-            return redirect()->route('portail.domaines.show', $domaine)->withErrors(['renouvellement' => $obstacle]);
+            return redirect()->to(Marque::courante()->lien('portail.domaines.show', $domaine))->withErrors(['renouvellement' => $obstacle]);
         }
 
         $tarif = $this->tarif($domaine);
         $request->validate(
             $this->reglesPaiement($this->tarifs, $tarif->montants('renouvellement')['ttc'], $tarif->devise),
-            $this->messagesPaiement(),
+            $this->traduire($this->messagesPaiement()),
         );
 
         $compte = auth('client')->user();
@@ -231,7 +232,7 @@ class DomaineController extends Controller
         try {
             $this->commandes->remplacerRenouvellementAbandonne($domaine);
         } catch (\DomainException $e) {
-            return redirect()->route('portail.domaines.show', $domaine)->withErrors(['renouvellement' => $e->getMessage()]);
+            return redirect()->to(Marque::courante()->lien('portail.domaines.show', $domaine))->withErrors(['renouvellement' => $this->mot($e->getMessage())]);
         }
 
         return $this->passerEtPayer($request, $this->commandes, fn ($passerelle) => [
@@ -246,7 +247,7 @@ class DomaineController extends Controller
             ],
             'domaine' => $domaine,
             'clientId' => $compte->client_id,
-        ], 'portail.domaines.index', 'Commande enregistrée. Le renouvellement part dès que le paiement est confirmé.');
+        ], 'portail.domaines.index', $this->mot('Commande enregistrée. Le renouvellement part dès que le paiement est confirmé.'));
     }
 
     // ── Interne ──────────────────────────────────────────
@@ -267,22 +268,22 @@ class DomaineController extends Controller
     private function obstacleRenouvellement(Domaine $domaine): ?string
     {
         return match (true) {
-            ! $domaine->renouvelable() || ! $this->tarif($domaine) => 'Ce domaine ne se renouvelle pas en ligne. Contactez-nous.',
+            ! $domaine->renouvelable() || ! $this->tarif($domaine) => $this->mot('Ce domaine ne se renouvelle pas en ligne. Contactez-nous.'),
             // Après l'échéance, le prix et la possibilité même dépendent du
             // registre : encaisser d'abord serait promettre ce qu'on ignore.
-            $domaine->estExpire() => 'Ce domaine a expiré. Contactez-nous vite : il est peut-être encore récupérable.',
-            $domaine->joursRestants() > 9 * 365 => 'Ce domaine est déjà réservé pour le maximum autorisé.',
-            $domaine->commandes()->where('type', 'renouvellement')->reservantes()->exists() => 'Un renouvellement est déjà en cours pour ce domaine.',
+            $domaine->estExpire() => $this->mot('Ce domaine a expiré. Contactez-nous vite : il est peut-être encore récupérable.'),
+            $domaine->joursRestants() > 9 * 365 => $this->mot('Ce domaine est déjà réservé pour le maximum autorisé.'),
+            $domaine->commandes()->where('type', 'renouvellement')->reservantes()->exists() => $this->mot('Un renouvellement est déjà en cours pour ce domaine.'),
             default => null,
         };
     }
 
     private function agir(Domaine $domaine, string $evenement, callable $action, string $succes, array $donnees = []): RedirectResponse
     {
-        $retour = redirect()->route('portail.domaines.show', $domaine);
+        $retour = redirect()->to(Marque::courante()->lien('portail.domaines.show', $domaine));
 
         if (! $domaine->pilotable()) {
-            return $retour->withErrors(['action' => 'Ce domaine ne se gère pas en ligne. Contactez-nous.']);
+            return $retour->withErrors(['action' => $this->mot('Ce domaine ne se gère pas en ligne. Contactez-nous.')]);
         }
 
         try {
@@ -291,8 +292,8 @@ class DomaineController extends Controller
             Log::warning('Action domaine refusée', ['domaine' => $domaine->nom, 'action' => $evenement, 'motif' => $e->getMessage()]);
 
             return $retour->withInput(request()->except('mot_de_passe'))->withErrors(['action' => $e->nature === RegistraireException::REFUS
-                ? 'Le registraire a refusé cette modification. Vérifiez les valeurs, ou contactez-nous.'
-                : 'Le registraire ne répond pas. Réessayez dans quelques minutes.']);
+                ? $this->mot('Le registraire a refusé cette modification. Vérifiez les valeurs, ou contactez-nous.')
+                : $this->mot('Le registraire ne répond pas. Réessayez dans quelques minutes.')]);
         }
 
         EvenementDomaine::noter($evenement, 'client', $domaine, donnees: $donnees);

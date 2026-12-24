@@ -48,11 +48,6 @@ class VoadixController extends Controller
 
     public function inconnu(Request $request)
     {
-        // L'espace client est commun et vit sur le domaine de GOVIBE.
-        if ($request->isMethodSafe() && $request->is('portail', 'portail/*')) {
-            return redirect()->away(Marque::racineGovibe().$request->getRequestUri());
-        }
-
         $langue = array_key_exists($request->segment(1), config('voadix.langues')) ? $request->segment(1) : 'en';
         (new Marque('voadix', $langue))->activer();
 

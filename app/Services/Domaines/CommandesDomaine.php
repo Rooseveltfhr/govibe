@@ -52,8 +52,9 @@ class CommandesDomaine
         ?string $ip = null,
     ): CommandeDomaine {
         $montants = $tarif->montants($type);
-        // Un renouvellement garde la marque et la langue de l'achat d'origine.
-        $marque = $domaine ? Marque::de($domaine->commandes()->latest('id')->first()) : Marque::courante();
+        // Demandé depuis GOVIBE, un renouvellement garde la marque et la langue
+        // de l'achat d'origine ; depuis VOADIX, il prend celles de la page.
+        $marque = $domaine && ! Marque::courante()->estVoadix() ? Marque::de($domaine->commandes()->latest('id')->first()) : Marque::courante();
         $reglement = $this->tarifs->pour($passerelle, $montants['ttc'], $tarif->devise)
             ?? throw new \DomainException('Ce moyen de paiement n\'est pas disponible. Choisissez-en un autre.');
 

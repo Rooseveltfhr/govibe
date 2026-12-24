@@ -42,6 +42,13 @@ Route::domain($domaine)->group(function () {
                 Route::post('/order/{plan}', [CommandeAbonnementController::class, 'store'])
                     ->middleware('throttle:10,10,abonnements-commande')->name('abonnements.store');
 
+                Route::prefix('account')->name('portail.')->group(fn () => (require __DIR__.'/portail.php')([
+                    'connexion' => 'login', 'inscription' => 'register', 'deconnexion' => 'logout',
+                    'verification' => 'verify', 'oubli' => 'forgot-password', 'nouveau' => 'reset-password',
+                    'services' => 'services', 'factures' => 'invoices', 'domaines' => 'domains',
+                    'renouveler' => 'renew', 'serveurs' => 'nameservers', 'depart' => 'transfer-out', 'verrouiller' => 'lock',
+                ]));
+
                 Route::get('/{service}', [VoadixController::class, 'service'])
                     ->whereIn('service', collect(config('voadix.familles'))->collapse()->except('domains')->keys()->all())
                     ->name('service');

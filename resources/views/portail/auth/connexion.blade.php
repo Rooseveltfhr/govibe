@@ -35,6 +35,7 @@
         </label>
         <button type="submit" class="pf-bouton">Se connecter</button>
       </form>
+      <p class="pf-liens"><a href="{{ route('portail.oubli') }}">Mot de passe oublié ?</a></p>
       <p class="pf-liens">
         Pas encore de compte ? <a href="{{ route('portail.inscription') }}">Créer un compte</a>
       </p>

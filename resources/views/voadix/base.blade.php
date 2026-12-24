@@ -56,6 +56,7 @@
         </ul></section>
       @endforeach
     </div></details>
+    <a class="compte" href="{{ $m->lien('portail.tableau-bord') }}">{{ auth('client')->check() ? __('voadix.compte.mon_compte') : __('voadix.compte.connexion') }}</a>
     <details class="langues" name="nav"><summary aria-label="{{ __('voadix.langue') }}">{{ strtoupper($m->langue) }}</summary><ul>
       @foreach ($langues as $l => $x)
         <li><a href="{{ $x['lien'] }}" hreflang="{{ $l }}" lang="{{ $l }}" @if ($l === $m->langue) aria-current="page" @endif>{{ $x['nom'] }}</a></li>
@@ -63,7 +64,7 @@
     </ul></details>
   </div>
 </header>
-<main id="contenu">@yield('contenu')</main>
+<main id="contenu">@yield('sous-menu')@yield('contenu')</main>
 <footer class="pied">
   <div class="large">
     <div class="colonnes">
@@ -75,7 +76,7 @@
       <section><h2>{{ __('voadix.contact') }}</h2><ul>
         <li><a href="{{ $m->whatsapp(__('voadix.bonjour')) }}" target="_blank" rel="noopener">WhatsApp</a></li>
         @if (config('voadix.email'))<li><a href="mailto:{{ config('voadix.email') }}">{{ config('voadix.email') }}</a></li>@endif
-        <li><a href="{{ \App\Support\Marque::lienGovibe('portail.connexion') }}">{{ __('voadix.espace_client') }}</a></li>
+        <li><a href="{{ $m->lien('portail.tableau-bord') }}">{{ __('voadix.espace_client') }}</a></li>
       </ul></section>
     </div>
     <div class="bas">

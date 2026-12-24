@@ -28,7 +28,7 @@ class AlerteDomaine
             $echeance ? $m->mot('Prochaine échéance : :date.', ['date' => $echeance]) : null,
             $renouvele ? null
                 : $m->mot('Vous allez peut-être recevoir un message du registraire vous demandant de confirmer votre adresse e-mail : cliquez sur son lien, sinon le domaine peut être suspendu.'),
-            $m->mot('Gérez-le depuis votre espace client : :lien', ['lien' => Marque::lienGovibe('portail.domaines.index')]),
+            $m->mot('Gérez-le depuis votre espace client : :lien', ['lien' => $m->lien('portail.domaines.index')]),
         ]));
     }
 
@@ -45,7 +45,7 @@ class AlerteDomaine
     public function rappel(Domaine $d, int $jours): void
     {
         $m = Marque::de($d->commandes()->latest('id')->first());
-        $v = ['nom' => $d->nom, 'date' => $m->date($d->expire_le), 'jours' => $jours, 'lien' => Marque::lienGovibe('portail.domaines.show', $d)];
+        $v = ['nom' => $d->nom, 'date' => $m->date($d->expire_le), 'jours' => $jours, 'lien' => $m->lien('portail.domaines.show', $d)];
         $lignes = [
             $m->mot($jours > 1 ? 'Votre domaine :nom expire le :date (dans :jours jours).' : 'Votre domaine :nom expire le :date (dans 1 jour).', $v),
             $m->mot('Sans renouvellement, votre site et vos adresses e-mail cesseront de fonctionner, et un tiers pourra acheter le nom.'),
