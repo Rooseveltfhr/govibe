@@ -1,0 +1,42 @@
+name: Nouveau VPS — état public des sites
+
+# Lecture seule : ce que voit un visiteur (DNS, HTTPS, certificat).
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/epic-feynman-110wyl"]
+    paths: [".github/workflows/new-vps-sites-status.yml"]
+
+permissions: {}
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEW_IP: ${{ secrets.NEW_VPS_HOST }}
+    steps:
+      - name: Tester les sites
+        run: |
+          for d in govibeht.com rooseveltforestal.com tagtoa.com; do
+            for ns in cdns1 cdns2 cdns3; do
+              out=$(dig @"$ns.interserver.net" "$d" A +norecurse +time=5 +tries=1)
+              st=$(printf '%s' "$out" | grep -oP '(?<=status: )[A-Z]+' | head -1)
+              a=$(dig @"$ns.interserver.net" "$d" A +short +norecurse +time=5 +tries=1 | tr '\n' ' ')
+              case "$a" in "") a="rien" ;; *"$NEW_IP"*) a="nouveau VPS" ;; esac
+              echo "RESULT $d @$ns: ${st:-pas de réponse} | A: $a"
+            done
+            for h in "$d" "www.$d"; do
+              ips=$(dig +short A "$h" | grep -E '^[0-9.]+$' | tr '\n' ' ')
+              case " $ips" in
+                "  "|" ") dns="aucune adresse" ;;
+                *" $NEW_IP "*) dns="nouveau VPS" ;;
+                *) dns="AUTRE serveur" ;;
+              esac
+              https=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$h/") && ssl=valide || ssl=echec
+              http=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "http://$h/") || true
+              title=$(curl -skL --max-time 15 "https://$h/" | grep -oiP '(?<=<title>)[^<]{0,70}' | head -1)
+              echo "RESULT $h | DNS: $dns | https: $https ($ssl) | http: $http | titre: $title"
+            done
+            echo "RESULT $d serveurs DNS: $(dig +short NS "$d" | tr '\n' ' ')"
+          done
