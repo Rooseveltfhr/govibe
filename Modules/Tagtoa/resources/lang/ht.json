@@ -1002,5 +1002,9 @@
     "il y a :n min": "gen :n minit",
     "il y a :n h": "gen :n è",
     "il y a :n j": "gen :n jou",
-    "Votre numéro": "Nimewo w la"
+    "Votre numéro": "Nimewo w la",
+    "Page introuvable": "Paj la pa jwenn",
+    "Cette page n'existe pas ou n'est plus disponible. Vérifiez l'adresse, ou revenez à l'accueil.": "Paj sa a pa egziste oswa li pa disponib ankò. Verifye adrès la, oswa retounen nan akèy la.",
+    "Trop de demandes": "Twòp demann",
+    "Vous avez fait beaucoup de demandes en peu de temps. Patientez un instant puis réessayez.": "Ou fè anpil demann nan yon ti tan. Tann yon ti moman epi eseye ankò."
 }

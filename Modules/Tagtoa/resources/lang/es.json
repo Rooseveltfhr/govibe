@@ -1002,5 +1002,9 @@
     "il y a :n min": "hace :n min",
     "il y a :n h": "hace :n h",
     "il y a :n j": "hace :n d",
-    "Votre numéro": "Su número"
+    "Votre numéro": "Su número",
+    "Page introuvable": "Página no encontrada",
+    "Cette page n'existe pas ou n'est plus disponible. Vérifiez l'adresse, ou revenez à l'accueil.": "Esta página no existe o ya no está disponible. Revise la dirección o vuelva al inicio.",
+    "Trop de demandes": "Demasiadas solicitudes",
+    "Vous avez fait beaucoup de demandes en peu de temps. Patientez un instant puis réessayez.": "Hizo muchas solicitudes en poco tiempo. Espere un momento e inténtelo de nuevo."
 }

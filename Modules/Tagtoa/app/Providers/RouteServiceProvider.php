@@ -14,6 +14,16 @@ class RouteServiceProvider extends ServiceProvider
         parent::boot();
     }
 
+    /**
+     * Middleware propres au module, posés sur TOUTES ses pages web. Une seule liste, partagée avec les tests (TestCase) : ce que la
+     * suite exerce est exactement ce qui tourne en production, jamais une copie qui dérive.
+     */
+    public const MODULE_MIDDLEWARE = [
+        \Modules\Tagtoa\App\Http\Middleware\SetLocale::class,
+        \Modules\Tagtoa\App\Http\Middleware\SecurityHeaders::class,
+        \Modules\Tagtoa\App\Http\Middleware\FriendlyErrors::class,
+    ];
+
     public function map(): void
     {
         $this->mapApiRoutes();
@@ -22,7 +32,7 @@ class RouteServiceProvider extends ServiceProvider
 
     protected function mapWebRoutes(): void
     {
-        Route::middleware(['web', \Modules\Tagtoa\App\Http\Middleware\SetLocale::class])
+        Route::middleware(array_merge(['web'], self::MODULE_MIDDLEWARE))
             ->namespace($this->moduleNamespace)
             ->group(module_path('Tagtoa', '/routes/web.php'));
     }
