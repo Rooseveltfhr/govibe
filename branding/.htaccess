@@ -13,7 +13,7 @@ RewriteRule ^ app.php [L,QSA]
 </IfModule>
 
 # Fichiers internes jamais accessibles depuis le web
-<FilesMatch "^(VERSION|\.git.*|.*\.(sqlite|sqlite3|db|log|md))$">
+<FilesMatch "^(VERSION|\.ht.*|\.git.*|.*\.(sqlite|sqlite3|db|log|md))$">
   Require all denied
 </FilesMatch>
 

@@ -260,6 +260,7 @@ section { padding: clamp(84px, 11vw, 150px) 0; position: relative; }
 
 /* ---------- Hero ---------- */
 .hero {
+  min-height: 100vh;
   min-height: 100svh;
   display: flex;
   align-items: center;

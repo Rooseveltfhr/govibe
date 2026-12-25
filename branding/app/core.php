@@ -261,6 +261,6 @@ function save_image_upload(array $f): array {
 function send_mail(string $to, string $subject, string $text): bool {
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
     $from = (string)setting('mail_from', 'mr@rooseveltforestal.com');
-    $h = "From: Roosevelt Forestal <{$from}>\r\nReply-To: {$from}\r\nContent-Type: text/plain; charset=UTF-8\r\nX-Mailer: rooseveltforestal.com";
+    $h = "From: Roosevelt Forestal <{$from}>\r\nReply-To: {$from}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\nX-Mailer: rooseveltforestal.com";
     try { return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $text, $h); } catch (Throwable $e) { return false; }
 }
