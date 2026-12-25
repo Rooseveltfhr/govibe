@@ -21,6 +21,16 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SecurityHeaders
 {
+    /**
+     * Pages du parcours CLIENT qu'un commerçant peut intégrer sur son propre site (code « <iframe> » fourni par la page du menu), avec
+     * les pages où le client arrive en les suivant (suivi, paiement). Pour elles — et elles seules — on ne pose NI X-Frame-Options NI
+     * frame-ancestors : sinon chaque iframe déjà collée sur un site externe devient une page blanche. Tout le reste (tableaux de bord
+     * compris, la vraie cible du clickjacking) reste interdit de cadre hors du site.
+     */
+    public const EMBEDDABLE = [
+        'tagtoa.menu.show', 'tagtoa.menu.track', 'tagtoa.pay.order', 'tagtoa.pay.show', 'tagtoa.pay.checkout', 'tagtoa.pay.result',
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
         $reponse = $next($request);
@@ -34,11 +44,14 @@ class SecurityHeaders
 
         $poser('X-Content-Type-Options', 'nosniff');
         $poser('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $poser('X-Frame-Options', 'SAMEORIGIN');
+        $integrable = in_array($request->route()?->getName(), self::EMBEDDABLE, true);
+        if (! $integrable) {
+            $poser('X-Frame-Options', 'SAMEORIGIN');
+        }
         // Capteurs que TAGTOA n'utilise pas : désactivés. La caméra reste permise à l'origine (scan QR/NFC du point de vente) ;
         // le paiement reste permis (Payment Request).
         $poser('Permissions-Policy', 'geolocation=(), microphone=(), camera=(self), payment=(self), usb=(), bluetooth=()');
-        $poser('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+        $poser('Content-Security-Policy', "object-src 'none'; base-uri 'self'".($integrable ? '' : "; frame-ancestors 'self'"));
 
         $jours = (int) config('tagtoa.hsts_days', 0);
         if ($jours > 0 && $request->secure()) {

@@ -103,7 +103,7 @@ Route::post('/s/{standId}/verify', [\Modules\Tagtoa\App\Http\Controllers\Stand\S
 
 Route::get('/menu/{alias}', [MenuPublic::class, 'show'])->name('tagtoa.menu.show');
 Route::get('/menu/order/{reference}', [MenuPublic::class, 'track'])->middleware('throttle:60,1,menu-track')->name('tagtoa.menu.track');
-Route::get('/menu/order/{reference}/status', [MenuPublic::class, 'status'])->middleware('throttle:180,1,menu-status')->name('tagtoa.menu.track.status');
+Route::get('/menu/order/{reference}/status', [MenuPublic::class, 'status'])->middleware('throttle:600,1,menu-status')->name('tagtoa.menu.track.status');
 
 // PWA (installable + hors ligne) — un client dont la connexion est mauvaise
 // ou coupée doit pouvoir rouvrir une carte déjà vue. Public : c'est le client

@@ -40,18 +40,65 @@ class PublicHardeningTest extends TestCase
         $this->assertStringNotContainsString('script-src', $csp, 'Pas de politique de scripts : elle casserait les scripts en ligne de toutes les pages.');
     }
 
-    public function test_hsts_is_off_by_default_and_only_set_on_https_when_enabled(): void
+    public function test_hsts_is_off_by_default_on_http_and_on_https(): void
     {
         $this->get('/')->assertHeaderMissing('Strict-Transport-Security');
-
         // Même en HTTPS, la valeur par défaut (0) ne pose RIEN : sinon un « max-age=0 » partirait chez tous les visiteurs.
-        $this->withServerVariables(['HTTPS' => 'on'])->get('https://localhost/')->assertHeaderMissing('Strict-Transport-Security');
+        $this->get('https://localhost/')->assertHeaderMissing('Strict-Transport-Security');
+    }
 
+    public function test_hsts_is_set_on_https_only_when_enabled_and_never_with_subdomains(): void
+    {
         config(['tagtoa.hsts_days' => 30]);
-        $this->get('/')->assertHeaderMissing('Strict-Transport-Security');   // HTTP en clair : jamais
-        $r = $this->withServerVariables(['HTTPS' => 'on'])->get('https://localhost/');
+
+        $r = $this->get('https://localhost/');
         $this->assertSame('max-age='.(30 * 86400), $r->headers->get('Strict-Transport-Security'));
-        $this->assertStringNotContainsString('includeSubDomains', $r->headers->get('Strict-Transport-Security'));
+    }
+
+    public function test_hsts_is_never_sent_over_plain_http_even_when_enabled(): void
+    {
+        config(['tagtoa.hsts_days' => 30]);
+
+        $this->get('http://localhost/')->assertHeaderMissing('Strict-Transport-Security');
+    }
+
+    public function test_the_customer_pages_a_merchant_can_embed_stay_embeddable_everything_else_is_not(): void
+    {
+        // Le menu offre au commerçant un code <iframe> pour son site : la page, le suivi et le paiement atteints depuis le cadre restent affichables.
+        $menu = Menu::create(['tenant_id' => null, 'name' => 'Resto', 'alias' => 'resto-iframe', 'currency' => 'HTG', 'is_active' => true, 'ordering_enabled' => true]);
+
+        $r = $this->get('/menu/resto-iframe');
+        $r->assertOk();
+        $r->assertHeaderMissing('X-Frame-Options');
+        $this->assertStringNotContainsString('frame-ancestors', $r->headers->get('Content-Security-Policy'));
+        $this->assertStringContainsString("object-src 'none'", $r->headers->get('Content-Security-Policy'), 'Le reste de la politique s\'applique quand même.');
+
+        // Le parcours complet dans le cadre : le menu, puis le suivi et le paiement vers lesquels ses boutons mènent. Retirer l'un d'eux casse
+        // l'iframe du commerçant au moment de payer ou de suivre — ajouter une page à cette liste est une décision de sécurité, pas un détail.
+        $this->assertSame(
+            ['tagtoa.menu.show', 'tagtoa.menu.track', 'tagtoa.pay.order', 'tagtoa.pay.show', 'tagtoa.pay.checkout', 'tagtoa.pay.result'],
+            \Modules\Tagtoa\App\Http\Middleware\SecurityHeaders::EMBEDDABLE
+        );
+        foreach (\Modules\Tagtoa\App\Http\Middleware\SecurityHeaders::EMBEDDABLE as $name) {
+            $this->assertNotNull(Route::getRoutes()->getByName($name), "« $name » n'est plus une route : la liste est périmée.");
+        }
+
+        // Une page qui n'est pas dans la liste (ici l'accueil) reste interdite de cadre.
+        $this->get('/')->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $this->assertNotNull($menu->fresh());
+    }
+
+    public function test_the_merchant_back_office_can_never_be_framed(): void
+    {
+        $embed = \Modules\Tagtoa\App\Http\Middleware\SecurityHeaders::EMBEDDABLE;
+        foreach (Route::getRoutes() as $route) {
+            $name = (string) $route->getName();
+            if (in_array($name, $embed, true)) {
+                $mw = $route->gatherMiddleware();
+                $this->assertEmpty(array_filter($mw, fn ($m) => is_string($m) && (str_starts_with($m, 'auth') || str_contains($m, 'role:'))), "« $name » est intégrable ET protégée par connexion : incohérent.");
+                $this->assertFalse(str_contains($route->uri(), 'dashboard') || str_contains($route->uri(), 'admin'), "« $name » : une page d'administration ne doit jamais être intégrable.");
+            }
+        }
     }
 
     public function test_a_header_set_higher_up_is_never_overwritten(): void
@@ -135,13 +182,39 @@ class PublicHardeningTest extends TestCase
         ]);
     }
 
-    public function test_two_routes_never_share_a_counter(): void
+    public function test_no_two_guessable_routes_share_a_counter(): void
     {
-        $a = Route::getRoutes()->getByName('tagtoa.menu.track');
-        $b = Route::getRoutes()->getByName('tagtoa.event.ticket');
-        $prefix = fn ($r) => explode(',', substr(collect($r->gatherMiddleware())->first(fn ($m) => is_string($m) && str_starts_with($m, 'throttle:')), 9))[2];
+        $noms = [];
+        foreach (self::guessableRoutes() as [$name]) {
+            $route = Route::getRoutes()->getByName($name);
+            $throttle = collect($route->gatherMiddleware())->first(fn ($m) => is_string($m) && str_starts_with($m, 'throttle:'));
+            $noms[$name] = explode(',', substr($throttle, 9))[2] ?? null;
+        }
 
-        $this->assertNotSame($prefix($a), $prefix($b));
+        $this->assertSame(count($noms), count(array_unique($noms)), 'Deux routes partagent un compteur : '.json_encode($noms));
+    }
+
+    public function test_a_rate_limited_json_client_gets_json_not_the_html_page(): void
+    {
+        for ($i = 0; $i < 60; $i++) {
+            $this->getJson('/loyalty/card/'.str_repeat('b', 12));
+        }
+        $r = $this->getJson('/loyalty/card/'.str_repeat('b', 12));
+
+        $r->assertStatus(429);
+        $this->assertStringNotContainsString('Trop de demandes', $r->getContent());
+    }
+
+    public function test_a_non_html_404_keeps_its_own_body_and_content_type(): void
+    {
+        Route::middleware(array_merge(['web'], \Modules\Tagtoa\App\Providers\RouteServiceProvider::MODULE_MIDDLEWARE))
+            ->get('/__xml-404', fn () => response('<e/>', 404, ['Content-Type' => 'application/xml']));
+
+        $r = $this->get('/__xml-404');
+
+        $r->assertStatus(404);
+        $this->assertStringContainsString('application/xml', $r->headers->get('Content-Type'));
+        $this->assertSame('<e/>', $r->getContent());
     }
 
     public function test_the_status_poll_of_a_waiting_customer_is_never_blocked(): void
@@ -150,7 +223,7 @@ class PublicHardeningTest extends TestCase
         $route = Route::getRoutes()->getByName('tagtoa.menu.track.status');
         $throttle = collect($route->gatherMiddleware())->first(fn ($m) => is_string($m) && str_starts_with($m, 'throttle:'));
 
-        $this->assertGreaterThanOrEqual(15 * 10, (int) explode(',', substr($throttle, 9))[0]);
+        $this->assertGreaterThanOrEqual(60 * 10, (int) explode(',', substr($throttle, 9))[0], 'Soixante clients derrière le même Wi-Fi.');
     }
 
     /* ---------- plafonds des formulaires publics ---------- */

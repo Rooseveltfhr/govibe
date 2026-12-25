@@ -29,9 +29,7 @@ class FriendlyErrors
             return $reponse;
         }
 
-        $retry = $reponse->headers->get('Retry-After');
-
-        $page = response()->view('tagtoa::errors.'.$statut, ['retryAfter' => $retry], $statut);
+        $page = response()->view('tagtoa::errors.'.$statut, [], $statut);
         // On garde les en-têtes utiles de la réponse d'origine (Retry-After, limites de débit).
         foreach (['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'] as $nom) {
             if ($reponse->headers->has($nom)) {
