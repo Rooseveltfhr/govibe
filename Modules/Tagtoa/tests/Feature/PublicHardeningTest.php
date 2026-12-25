@@ -205,6 +205,17 @@ class PublicHardeningTest extends TestCase
         $this->assertStringNotContainsString('Trop de demandes', $r->getContent());
     }
 
+    public function test_a_404_page_chosen_by_a_controller_is_never_replaced(): void
+    {
+        Route::middleware(array_merge(['web'], \Modules\Tagtoa\App\Providers\RouteServiceProvider::MODULE_MIDDLEWARE))
+            ->get('/__neutral-404', fn () => response('<p>Page neutre</p>', 404, ['X-Robots-Tag' => 'noindex, nofollow']));
+
+        $r = $this->get('/__neutral-404');
+
+        $r->assertStatus(404)->assertSee('Page neutre')->assertDontSee('Page introuvable');
+        $this->assertSame('noindex, nofollow', $r->headers->get('X-Robots-Tag'));
+    }
+
     public function test_a_non_html_404_keeps_its_own_body_and_content_type(): void
     {
         Route::middleware(array_merge(['web'], \Modules\Tagtoa\App\Providers\RouteServiceProvider::MODULE_MIDDLEWARE))
