@@ -44,7 +44,7 @@ class PublicController extends Controller
         $store = Store::where('alias', $alias)->where('is_published', true)->with('payPage')->firstOrFail();
 
         $data = $request->validate([
-            'items'            => ['required', 'array', 'min:1'],
+            'items'            => ['required', 'array', 'min:1', 'max:100'],
             'items.*.id'       => ['required', 'integer'],
             'items.*.qty'      => ['required', 'integer', 'min:1', 'max:99'],
             'customer_name'    => ['required', 'string', 'max:120'],

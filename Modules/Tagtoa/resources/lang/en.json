@@ -1002,5 +1002,9 @@
     "il y a :n min": ":n min ago",
     "il y a :n h": ":n h ago",
     "il y a :n j": ":n d ago",
-    "Votre numéro": "Your number"
+    "Votre numéro": "Your number",
+    "Page introuvable": "Page not found",
+    "Cette page n'existe pas ou n'est plus disponible. Vérifiez l'adresse, ou revenez à l'accueil.": "This page does not exist or is no longer available. Check the address, or go back to the home page.",
+    "Trop de demandes": "Too many requests",
+    "Vous avez fait beaucoup de demandes en peu de temps. Patientez un instant puis réessayez.": "You made many requests in a short time. Please wait a moment and try again."
 }
