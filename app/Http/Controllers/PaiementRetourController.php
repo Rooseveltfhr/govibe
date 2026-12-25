@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Paiement;
 use App\Services\PaiementService;
+use App\Support\Marque;
 use Illuminate\Http\Request;
 
 class PaiementRetourController extends Controller
@@ -21,7 +22,11 @@ class PaiementRetourController extends Controller
     {
         $paiement = $this->service->verifier($paiement);
 
-        return view('paiement.retour', compact('paiement'));
+        // L'adresse de retour est commune : la commande dit d'où vient le client.
+        $marque = Marque::de($paiement->payable);
+        $marque->activer();
+
+        return view($marque->vue('paiement.retour'), compact('paiement'));
     }
 
     /**

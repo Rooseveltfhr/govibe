@@ -4,6 +4,9 @@
 
 server {
     listen 80;
+    # VOADIX partage la même application : quand son DNS pointe ici, ajouter
+    # « voadix.com www.voadix.com » à cette ligne, étendre le certificat, puis
+    # renseigner VOADIX_DOMAINE dans .env et relancer « php artisan route:cache ».
     server_name govibeht.com www.govibeht.com;
     root /var/www/govibe/public;
     index index.php;

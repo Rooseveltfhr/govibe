@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class Plan extends Model
 {
@@ -12,12 +13,13 @@ class Plan extends Model
         'slug', 'service', 'nom', 'description',
         'prix_mensuel', 'prix_annuel', 'devise', 'tca_taux',
         'quotas', 'fonctionnalites', 'essai_jours', 'sur_devis',
-        'actif', 'mis_en_avant', 'ordre',
+        'actif', 'mis_en_avant', 'ordre', 'traductions',
     ];
 
     protected $casts = [
         'quotas' => 'array',
         'fonctionnalites' => 'array',
+        'traductions' => 'array',
         'prix_mensuel' => 'decimal:2',
         'prix_annuel' => 'decimal:2',
         'tca_taux' => 'decimal:2',
@@ -48,14 +50,23 @@ class Plan extends Model
         return 'slug';
     }
 
-    /** Les trois services vendus par abonnement. */
+    /** @return array<string, string> Clé interne => libellé */
     public static function services(): array
     {
-        return [
-            'site_web' => 'Sites web',
-            'hebergement' => 'Hébergement',
-            'domaine' => 'Noms de domaine',
-        ];
+        // Les trois premiers gardent le nom que portent déjà les factures.
+        return array_merge(
+            self::catalogue()->map(fn ($s) => $s['nom']['fr'])->all(),
+            ['site_web' => 'Sites web', 'hebergement' => 'Hébergement', 'domaine' => 'Noms de domaine'],
+        );
+    }
+
+    /** Les services du menu public, indexés par clé, avec leur famille. */
+    public static function catalogue(): Collection
+    {
+        return collect(config('services_web.familles'))->flatMap(
+            fn ($famille, $cle) => collect($famille['liens'])->whereNotNull('service')
+                ->keyBy('service')->map(fn ($s) => $s + ['famille' => $cle])
+        );
     }
 
     public static function cycles(): array
@@ -72,11 +83,7 @@ class Plan extends Model
      */
     public static function segments(): array
     {
-        return [
-            'site_web' => 'sites-web',
-            'hebergement' => 'hebergement',
-            'domaine' => 'domaines',
-        ];
+        return self::catalogue()->map(fn ($s) => $s['segment'])->all();
     }
 
     public static function serviceDuSegment(string $segment): ?string
@@ -104,6 +111,15 @@ class Plan extends Model
     public function scopePourService(Builder $q, string $service): Builder
     {
         return $q->where('service', $service);
+    }
+
+    /**
+     * Le champ dans la langue demandée, ou le français saisi dans l'ERP :
+     * mieux vaut une offre non traduite qu'une offre sans nom.
+     */
+    public function traduit(string $champ, string $langue): mixed
+    {
+        return ($this->traductions[$langue][$champ] ?? null) ?: $this->{$champ};
     }
 
     /** Prix du cycle demandé, ou null si le plan est sur devis. */

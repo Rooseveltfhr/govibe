@@ -170,7 +170,10 @@ class PortailClientTest extends TestCase
             'statut' => 'nouvelle', 'statut_paiement' => 'en_attente', 'devise' => 'USD',
         ]);
 
-        $this->get('/portail/verification/jeton-de-test-1234567890')
+        // Le lien seul ne suffit pas : il faut aussi le mot de passe.
+        $this->get('/portail/verification/jeton-de-test-1234567890')->assertRedirect(route('portail.connexion'));
+        $this->assertNull($compte->refresh()->email_verifie_le);
+        $this->post('/portail/connexion', ['email' => 'contact@sainteanne.ht', 'password' => 'MotDePasse2026'])
             ->assertRedirect(route('portail.tableau-bord'));
 
         $compte->refresh();

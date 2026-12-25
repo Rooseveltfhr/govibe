@@ -34,6 +34,7 @@
             <div class="p-5 text-sm space-y-2.5">
                 @php
                     $lignes = [
+                        'Site' => \App\Support\Marque::de($commande)->nom().' ('.strtoupper($commande->langue ?? 'fr').')',
                         'Service' => $commande->service_libelle,
                         'Offre' => $commande->plan_nom,
                         'Facturation' => $commande->cycle_libelle,

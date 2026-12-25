@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ERP;
 
 use App\Http\Controllers\Controller;
 use App\Models\PreuvePaiement;
+use App\Support\PieceJointe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -52,12 +53,7 @@ class PreuvePaiementAdminController extends Controller
     {
         abort_if(! $preuve->fichier || ! Storage::exists($preuve->fichier), 404);
 
-        return Storage::response(
-            $preuve->fichier,
-            $preuve->fichier_nom_origine ?: basename($preuve->fichier),
-            ['Content-Type' => $preuve->fichier_mime ?: 'application/octet-stream'],
-            'inline'
-        );
+        return PieceJointe::servir($preuve->fichier, $preuve->fichier_nom_origine, $preuve->fichier_mime);
     }
 
     public function updateStatut(Request $request, PreuvePaiement $preuve)

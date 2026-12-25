@@ -212,6 +212,17 @@
                 </span>
             </a>
 
+            @php $domainesAverifier = \App\Models\CommandeDomaine::where('statut', 'a_verifier')->count(); @endphp
+            <a href="{{ route('erp.domaines.index') }}" class="sidebar-link {{ request()->routeIs('erp.domaines.*') ? 'active' : '' }}">
+                <i class="bi bi-globe2 icon"></i>
+                <span class="label">
+                    Noms de domaine
+                    @if ($domainesAverifier > 0)
+                        <span class="ml-1 text-[10px] font-bold bg-red-500 text-white rounded-full px-1.5 py-0.5">{{ $domainesAverifier }}</span>
+                    @endif
+                </span>
+            </a>
+
             @php $abonnementsImpayes = \App\Models\Abonnement::whereIn('statut', ['en_retard', 'suspendu'])->count(); @endphp
             <a href="{{ route('erp.abonnements.index') }}" class="sidebar-link {{ request()->routeIs('erp.abonnements.*') ? 'active' : '' }}">
                 <i class="bi bi-arrow-repeat icon"></i>

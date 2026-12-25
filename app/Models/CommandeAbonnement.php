@@ -32,6 +32,7 @@ class CommandeAbonnement extends Model implements PaiementConstate
         'passerelle_id', 'passerelle_nom', 'mode_paiement',
         'paiement_id', 'preuve_paiement_id',
         'statut', 'abonnement_id', 'notes_internes', 'traitee_par', 'traitee_le', 'ip',
+        'marque', 'langue',
     ];
 
     protected $casts = [

@@ -72,7 +72,7 @@ class SessionFormationController extends Controller
             'fichier' => $chemin,
             'fichier_nom_origine' => $fichier->getClientOriginalName(),
             'fichier_taille' => $fichier->getSize(),
-            'fichier_mime' => $fichier->getClientMimeType(),
+            'fichier_mime' => $fichier->getMimeType(),
 
             'statut' => 'a_verifier',
             'ip' => $request->ip(),

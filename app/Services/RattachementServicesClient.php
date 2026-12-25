@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Models\CommandeAbonnement;
+use App\Models\CommandeDomaine;
 use App\Models\ComptePortail;
 use App\Models\DemandeAgentIa;
-use App\Models\InscriptionSession;
 use Illuminate\Support\Facades\DB;
 
 class RattachementServicesClient
@@ -28,9 +28,8 @@ class RattachementServicesClient
         }
 
         $email = mb_strtolower($compte->email);
-        $telephone = $this->chiffres($compte->telephone);
 
-        return DB::transaction(function () use ($compte, $email, $telephone) {
+        return DB::transaction(function () use ($compte, $email) {
             $total = 0;
 
             $total += DemandeAgentIa::whereNull('client_id')
@@ -41,24 +40,16 @@ class RattachementServicesClient
                 ->whereRaw('LOWER(email) = ?', [$email])
                 ->update(['client_id' => $compte->client_id]);
 
-            // Les inscriptions aux formations ne portent qu'un numéro WhatsApp.
-            // On ne rapproche que sur un numéro identique chiffre pour chiffre :
-            // un rapprochement approximatif exposerait l'inscription d'un autre.
-            if ($telephone !== '') {
-                $total += InscriptionSession::whereNull('client_id')
-                    ->get()
-                    ->filter(fn ($i) => $this->chiffres($i->whatsapp) === $telephone)
-                    ->each(fn ($i) => $i->update(['client_id' => $compte->client_id]))
-                    ->count();
-            }
+            $total += CommandeDomaine::whereNull('client_id')
+                ->whereRaw('LOWER(email) = ?', [$email])
+                ->update(['client_id' => $compte->client_id]);
+
+            // Les inscriptions aux formations ne portent qu'un numéro WhatsApp,
+            // et rien ne prouve celui qu'un client saisit en s'inscrivant : le
+            // rapprocher donnerait l'inscription d'un tiers à qui connaît son
+            // numéro. Elles ne sont donc pas rattachées automatiquement.
 
             return $total;
         });
-    }
-
-    /** Réduit un numéro à ses chiffres : « +509 3712-4455 » et « 50937124455 » sont le même. */
-    private function chiffres(?string $numero): string
-    {
-        return preg_replace('/\D+/', '', (string) $numero) ?? '';
     }
 }

@@ -16,3 +16,10 @@ Schedule::command('birthday:wishes')->dailyAt('09:00');
 Schedule::command('abonnements:facturer')
     ->dailyAt('06:00')
     ->withoutOverlapping();
+
+// Noms de domaine. « traiter » est le filet de la file d'attente : une commande
+// payée est exécutée même si le worker est tombé.
+Schedule::command('domaines:traiter')->everyFiveMinutes()->withoutOverlapping(30);
+Schedule::command('domaines:suivre')->hourly()->withoutOverlapping(60);
+Schedule::command('domaines:synchroniser')->dailyAt('04:20')->withoutOverlapping();
+Schedule::command('domaines:rappels')->dailyAt('08:30')->withoutOverlapping();

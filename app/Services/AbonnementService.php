@@ -147,9 +147,6 @@ class AbonnementService
     /**
      * Le client à facturer : celui déjà rattaché, sinon celui qui porte la même
      * adresse, sinon un nouveau.
-     *
-     * Le rapprochement se fait sur l'adresse exacte en minuscules. Rapprocher
-     * « à peu près » ferait facturer une commande au dossier d'un tiers.
      */
     private function clientDeLaCommande(CommandeAbonnement $commande): Client
     {
@@ -157,22 +154,13 @@ class AbonnementService
             return $client;
         }
 
-        $existant = Client::whereRaw('LOWER(email) = ?', [mb_strtolower($commande->email)])->first();
-
-        if ($existant) {
-            return $existant;
-        }
-
-        return Client::create([
-            // L'énumération de la colonne n'accepte que ces valeurs : une
-            // entreprise est « company », un particulier « individual ».
-            'type' => filled($commande->entreprise) ? 'company' : 'individual',
-            'name' => $commande->entreprise ?: $commande->nom_complet,
-            'email' => $commande->email,
-            'phone' => $commande->whatsapp,
-            'status' => 'active',
-            'source' => 'Commande en ligne — '.$commande->service_libelle,
-        ]);
+        return app(DossierClient::class)->trouverOuCreer(
+            $commande->email,
+            $commande->nom_complet,
+            $commande->entreprise,
+            $commande->whatsapp,
+            'Commande en ligne — '.$commande->service_libelle,
+        );
     }
 
     /**

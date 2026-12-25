@@ -169,6 +169,10 @@ class AbonnementAdminController extends Controller
             'actif' => 'nullable|boolean',
             'mis_en_avant' => 'nullable|boolean',
             'ordre' => 'nullable|integer|min:0|max:999',
+            'traductions' => 'nullable|array:en,es',
+            'traductions.*.nom' => 'nullable|string|max:120',
+            'traductions.*.description' => 'nullable|string|max:2000',
+            'traductions.*.fonctionnalites' => 'nullable|string|max:4000',
         ]);
 
         $plan->fill([
@@ -188,6 +192,11 @@ class AbonnementAdminController extends Controller
             'actif' => (bool) ($valide['actif'] ?? false),
             'mis_en_avant' => (bool) ($valide['mis_en_avant'] ?? false),
             'ordre' => $valide['ordre'] ?? 0,
+            'traductions' => collect($valide['traductions'] ?? [])->map(fn ($t) => array_filter([
+                'nom' => $t['nom'] ?? null,
+                'description' => $t['description'] ?? null,
+                'fonctionnalites' => $this->lignes($t['fonctionnalites'] ?? null),
+            ]))->filter()->all() ?: null,
         ])->save();
     }
 
