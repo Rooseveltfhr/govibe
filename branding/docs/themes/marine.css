@@ -1,0 +1,9 @@
+/* Thème « marine » — brouillon validé sur l'écran d'accueil. À charger APRÈS modules.css ; à compléter (cartes, formulaires, pied de page) si retenu. */
+:root{--black:#0b2545;--ink:#0f2f57;--paper:#f4f6fa;--gold:#c8102e;--gold-2:#ef4b5f;--gold-grad:linear-gradient(#c8102e,#c8102e);--line:rgba(255,255,255,.14)}
+body{background:#0b2545}.hero::before,.hero::after,.page-hero::before{display:none}
+.gold-text{background:none!important;-webkit-text-fill-color:#ef4b5f;color:#ef4b5f}
+.btn-gold{color:#fff;box-shadow:none}.hero-badge{background:rgba(11,37,69,.9);border-color:rgba(255,255,255,.35)}.hero-badge b{color:#fff}
+.pill-row li{border-color:rgba(255,255,255,.4);color:#fff}.stat{background:#0b2545}.stats{background:rgba(255,255,255,.12)}
+.stat .num{background:none;-webkit-text-fill-color:#fff;color:#fff}.site-header.scrolled{background:rgba(11,37,69,.92)}
+.ribbon{background:#c8102e}.brand .mark{background:#fff;color:#0b2545}.lang-switch button.on{background:#fff;color:#0b2545}
+.kicker{color:#ef4b5f}.kicker::before{background:#ef4b5f}.nav-links a::after{background:#ef4b5f}

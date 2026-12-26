@@ -1,0 +1,6 @@
+/* Thème « noir » — brouillon validé sur l'écran d'accueil. À charger APRÈS modules.css ; à compléter (cartes, formulaires, pied de page) si retenu. */
+:root{--gold:#d21034;--gold-2:#ff4d63;--gold-grad:linear-gradient(#d21034,#d21034)}
+.hero::before,.hero::after,.page-hero::before{display:none}.gold-text{background:none!important;-webkit-text-fill-color:#ff4d63;color:#ff4d63}
+.btn-gold{color:#fff;box-shadow:none}.pill-row li{border-color:rgba(255,255,255,.4);color:#fff}.stat .num{background:none;-webkit-text-fill-color:#fff;color:#fff}
+.ribbon{background:#d21034}.brand .mark{background:#fff;color:#0b0b0c}.lang-switch button.on{background:#fff;color:#0b0b0c}
+.hero-badge b{color:#fff}.kicker{color:#ff4d63}.kicker::before{background:#ff4d63}.nav-links a::after{background:#ff4d63}
