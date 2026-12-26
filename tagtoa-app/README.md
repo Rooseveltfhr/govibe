@@ -34,17 +34,13 @@ Le zip contient deux dossiers qui vont **côte à côte** dans le dossier du dom
    Supprimer l'éventuel `public_html/index.html` d'attente.
 2. **DirectAdmin → Gestion MySQL** : créer une base + un utilisateur (noter les 3 valeurs).
 3. **DirectAdmin → Sélecteur de version PHP** du domaine : PHP **8.3 ou plus** (extensions : mbstring, openssl, pdo_mysql, tokenizer, xml, ctype, json, fileinfo, bcmath, curl, gd).
-4. Terminal (SSH), dans `tagtoa-app/` :
+4. Terminal (SSH, **pas en root** : l'utilisateur du domaine, ex. `admin`), dans `tagtoa-app/` :
    ```bash
-   cp .env.example .env
-   nano .env                      # DB_DATABASE / DB_USERNAME / DB_PASSWORD, MAIL_*
-   php artisan key:generate --force
-   php artisan migrate --force
-   php artisan storage:link       # crée public_html/storage
-   php artisan tagtoa:super-admin votre@email.com   # demande le mot de passe, caché
-   php artisan config:cache && php artisan route:cache && php artisan view:cache
-   chmod -R u+rwX storage bootstrap/cache
+   cd /home/admin/domains/tagtoa.com/tagtoa-app && bash install.sh
    ```
+   Le script demande la base MySQL, l'adresse du site et l'e-mail du fondateur (mots de passe saisis cachés),
+   puis fait `.env`, `key:generate`, `migrate`, `storage:link`, `tagtoa:super-admin` et les caches.
+   (Si `php` n'est pas 8.3 : `PHP=/usr/local/php83/bin/php bash install.sh`.)
 5. Ouvrir `https://tagtoa.com`.
 
 **Mise à jour** : envoyer le nouveau zip, l'extraire PAR-DESSUS (le `.env` et `storage/` ne sont pas dans le zip,
