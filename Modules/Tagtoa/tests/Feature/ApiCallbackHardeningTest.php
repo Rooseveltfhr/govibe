@@ -77,7 +77,7 @@ class ApiCallbackHardeningTest extends TestCase
 
     /* ---------- SEC-1 : quelles URL sont refusées ---------- */
 
-    /** @dataProvider forbidden */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forbidden')]
     public function test_a_callback_aimed_at_anything_but_the_public_internet_is_refused(string $url, string $reason): void
     {
         $this->dns += ['evil.example.net' => ['10.0.0.5'], 'mixed.example.net' => ['93.184.216.34', '192.168.1.10'], 'v6.example.net' => ['fd00::1']];

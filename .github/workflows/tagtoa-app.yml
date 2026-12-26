@@ -34,6 +34,20 @@ jobs:
           php artisan key:generate
           php artisan test
 
+  module-laravel13:
+    name: TAGTOA module — suite complète sur Laravel 13 (framework de production)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+          extensions: sqlite3, pdo_sqlite, zip, gd
+      - name: Suite du module (Testbench 11 / PHPUnit 12)
+        run: tools/test-module-on-laravel13.sh
+
   bundle:
     name: TAGTOA app — paquet de déploiement + test de fumée
     runs-on: ubuntu-latest

@@ -140,7 +140,7 @@ class PayMethodCurrenciesTest extends TestCase
         $this->assertNull(PaymentMethod::where('type', 'zelle')->sole()->currencies);
     }
 
-    /** @dataProvider badCurrencies */
+    #[\PHPUnit\Framework\Attributes\DataProvider('badCurrencies')]
     public function test_an_unknown_or_malformed_currency_is_refused(array $currencies): void
     {
         $this->patron();
@@ -151,7 +151,9 @@ class PayMethodCurrenciesTest extends TestCase
 
     public static function badCurrencies(): array
     {
-        return [['inconnue' => ['XXX']], ['balise' => ['<b>']], ['imbriqué' => [['USD']]]];
+        // Clé = nom du cas ; valeur = LISTE des arguments (ici un seul : le tableau de devises).
+        // Écrit [['inconnue' => ['XXX']]], la clé devenait un argument NOMMÉ sous PHPUnit 12.
+        return ['inconnue' => [['XXX']], 'balise' => [['<b>']], 'imbriqué' => [[['USD']]]];
     }
 
     public function test_a_manual_method_enabled_with_nothing_to_show_is_refused_but_the_others_are_saved(): void

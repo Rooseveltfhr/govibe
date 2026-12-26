@@ -38,7 +38,11 @@ class BackupVerifyCommandTest extends TestCase
 
     private function tablesVives(): array
     {
-        return array_values(array_filter(Schema::getTableListing(), fn ($t) => ! str_starts_with((string) $t, 'sqlite_')));
+        // Laravel ≥ 11 qualifie les noms (« main.table ») ; Laravel 10 non : on retire le préfixe dans les deux cas.
+        return array_values(array_filter(
+            array_map(fn ($t) => preg_replace('/^.*\./', '', (string) $t), Schema::getTableListing()),
+            fn ($t) => ! str_starts_with($t, 'sqlite_')
+        ));
     }
 
     /** Écrit une sauvegarde datée ; $sans = tables omises ; $complet = pied de page présent ; $padding = octets de remplissage. */

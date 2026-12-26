@@ -95,7 +95,7 @@ class HotelRoomsTest extends TestCase
         $this->put(route('tagtoa.hotel.rooms.update', $room->id), ['number' => '102'])->assertSessionHasErrors('number');
     }
 
-    /** @dataProvider invalidRooms */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidRooms')]
     public function test_invalid_input_is_refused_and_nothing_is_created(array $input, string $key): void
     {
         $this->compte();
@@ -166,7 +166,7 @@ class HotelRoomsTest extends TestCase
 
     /* ---------- réservé aux hôtels ---------- */
 
-    /** @dataProvider otherTypes */
+    #[\PHPUnit\Framework\Attributes\DataProvider('otherTypes')]
     public function test_only_hotels_can_manage_rooms(string $type): void
     {
         $this->compte();

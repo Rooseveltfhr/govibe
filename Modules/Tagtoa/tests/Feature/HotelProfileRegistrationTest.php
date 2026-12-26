@@ -93,7 +93,7 @@ class HotelProfileRegistrationTest extends TestCase
 
     /* ---------- les autres types ne bougent pas ---------- */
 
-    /** @dataProvider otherTypes */
+    #[\PHPUnit\Framework\Attributes\DataProvider('otherTypes')]
     public function test_other_business_types_work_as_before_and_never_get_a_hotel_profile(string $type): void
     {
         $this->compte();
@@ -127,7 +127,7 @@ class HotelProfileRegistrationTest extends TestCase
 
     /* ---------- validation ---------- */
 
-    /** @dataProvider invalidInputs */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidInputs')]
     public function test_invalid_hotel_input_is_refused_and_nothing_is_created(array $hotel, string $errorKey): void
     {
         $this->compte();

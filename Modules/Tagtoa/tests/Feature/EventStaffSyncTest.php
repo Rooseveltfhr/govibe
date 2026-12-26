@@ -232,7 +232,7 @@ class EventStaffSyncTest extends TestCase
         $this->assertSame(0, SyncConflict::where('kind', 'time_flagged')->count());
     }
 
-    /** @dataProvider outsideTheWindow */
+    #[\PHPUnit\Framework\Attributes\DataProvider('outsideTheWindow')]
     public function test_a_time_outside_the_window_uses_server_time_and_is_logged_with_the_claimed_value(int|string $claimed, string $reason): void
     {
         $e = $this->event();

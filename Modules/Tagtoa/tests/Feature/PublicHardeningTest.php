@@ -162,7 +162,7 @@ class PublicHardeningTest extends TestCase
 
     /* ---------- limite de débit ---------- */
 
-    /** @dataProvider guessableRoutes */
+    #[\PHPUnit\Framework\Attributes\DataProvider('guessableRoutes')]
     public function test_every_page_guessable_by_reference_is_rate_limited_with_its_own_counter(string $name): void
     {
         $route = Route::getRoutes()->getByName($name);
