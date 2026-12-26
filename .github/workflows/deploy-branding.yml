@@ -48,6 +48,14 @@ jobs:
           PORT="${{ secrets.VPS_PORT }}"; PORT="${PORT:-22}"
           ssh-keyscan -p "$PORT" "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
 
+      - name: Le VPS répond-il depuis GitHub ? (port SSH)
+        run: |
+          HOST="${{ secrets.VPS_HOST }}"; PORT="${{ secrets.VPS_PORT }}"; PORT="${PORT:-22}"
+          if timeout 20 bash -c "</dev/tcp/$HOST/$PORT" 2>/dev/null; then echo "✓ Port SSH ouvert"; else
+            echo "::error::Le VPS ne répond pas sur le port SSH depuis GitHub. Causes possibles : VPS éteint/en panne, pare-feu (CSF/iptables) qui bloque les IP de GitHub Actions, mauvais secret VPS_HOST ou VPS_PORT. Rien n'a été modifié sur le VPS. Corrigez puis relancez : Actions → ce workflow → « Re-run failed jobs »."
+            exit 1
+          fi
+
       - name: Déterminer le dossier cible
         id: dest
         run: |
@@ -65,7 +73,7 @@ jobs:
       - name: Le dossier existe-t-il sur le VPS ?
         run: |
           PORT="${{ secrets.VPS_PORT }}"; PORT="${PORT:-22}"
-          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new \
+          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
             "test -d '${{ steps.dest.outputs.path }}' || { echo 'Dossier introuvable : ${{ steps.dest.outputs.path }} — ajoutez le domaine dans DirectAdmin ou corrigez VPS_BRANDING_PATH'; exit 1; }; php -v | head -1"
 
@@ -74,7 +82,7 @@ jobs:
           PORT="${{ secrets.VPS_PORT }}"; PORT="${PORT:-22}"
           FLAGS="-az --delete --itemize-changes"; [ "$DRY" = "true" ] && FLAGS="$FLAGS --dry-run"
           rsync $FLAGS \
-            -e "ssh -i ~/.ssh/id_deploy -p $PORT -o StrictHostKeyChecking=accept-new" \
+            -e "ssh -i ~/.ssh/id_deploy -p $PORT -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15" \
             --exclude 'data/' --exclude 'uploads/' \
             --exclude 'tools/' --exclude 'docs/' --exclude '*.md' --exclude '.gitignore' \
             --exclude '.well-known/' --exclude 'cgi-bin/' --exclude '.user.ini' --exclude 'php.ini' --exclude 'error_log' --exclude '*.log' --exclude '.htpasswd' \
@@ -86,12 +94,12 @@ jobs:
           PORT="${{ secrets.VPS_PORT }}"; PORT="${PORT:-22}"
           DEST="${{ steps.dest.outputs.path }}"
           [ "$DRY" = "true" ] && { echo "Simulation : étape ignorée"; exit 0; }
-          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "mkdir -p '$DEST/data' '$DEST/uploads'"
+          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "mkdir -p '$DEST/data' '$DEST/uploads'"
           for d in data uploads; do
-            rsync -az --ignore-existing -e "ssh -i ~/.ssh/id_deploy -p $PORT -o StrictHostKeyChecking=accept-new" \
+            rsync -az --ignore-existing -e "ssh -i ~/.ssh/id_deploy -p $PORT -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15" \
               "branding/$d/" "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:$DEST/$d/"
           done
-          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
             "chmod 755 '$DEST/data' '$DEST/uploads'"
 
       - name: Vérification publique (non bloquante)
