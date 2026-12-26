@@ -17,6 +17,7 @@ function dispatch(): void {
     if ($path === '' ) redirect(url('index.html'));
     if ($seg[0] === 'admin') { require ROOT . '/app/admin.php'; admin_dispatch(array_slice($seg, 1)); return; }
     switch ($path) {
+        case 'engagement': r_engagement(); return;
         case 'programme': r_program(); return;
         case 'programme.pdf': r_program_pdf(); return;
         case 'propositions': r_props(); return;

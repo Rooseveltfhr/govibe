@@ -9,9 +9,17 @@
   var t = function (k) { return RF.t ? RF.t(k) : k; };
   var $ = function (s) { return document.querySelector(s); };
 
-  var CAMPAIGN_URL = "https://rooseveltforestal.com/nou-pa-nan-bel-diskou-anko";
+  var CAMPAIGN_URL = "https://rooseveltforestal.com/mouvman/"; // page de partage + cible du QR code
   var FORMATS = { story: { w: 1080, h: 1920 }, post: { w: 1080, h: 1350 }, square: { w: 1080, h: 1080 } };
-  var C = { navy: "#060f33", navy2: "#0a1a55", red: "#d21034", red2: "#ef2b4c", white: "#ffffff", flagBlue: "#00209f" };
+  /* Palettes : changer la valeur de data-palette sur <body> suffit (classic | marine | blanc | noir) */
+  var PALETTES = {
+    classic: { bg0: "#0a1a55", bg1: "#030818", glowA: "rgba(210,16,52,.55)", glowB: "rgba(0,32,159,.6)", accent: "#d21034", accentText: "#ef2b4c", band: "#d21034", bandText: "#fff", text: "#fff", soft: "rgba(255,255,255,.78)", frame: "#fff", shadow: "#d21034", ph0: "#1b3a9a", ph1: "#0a1a55", phInk: "rgba(255,255,255,.16)", qrInk: "#060f33", qrBg: "#fff", stripeA: "#00209f", stripeB: "#d21034", stripe: 1 },
+    marine:  { bg0: "#0b2545", bg1: "#0b2545", glowA: null, glowB: null, accent: "#c8102e", accentText: "#ef4b5f", band: "#c8102e", bandText: "#fff", text: "#fff", soft: "rgba(255,255,255,.82)", frame: "#fff", shadow: null, ph0: "#13315c", ph1: "#0b2545", phInk: "rgba(255,255,255,.14)", qrInk: "#0b2545", qrBg: "#fff", stripeA: "#00209f", stripeB: "#c8102e", stripe: .6 },
+    blanc:   { bg0: "#ffffff", bg1: "#f1f4f9", glowA: null, glowB: null, accent: "#c8102e", accentText: "#c8102e", band: "#0b2545", bandText: "#fff", text: "#0b2545", soft: "#3b4b63", frame: "#0b2545", shadow: null, ph0: "#dfe6f1", ph1: "#c9d4e5", phInk: "rgba(11,37,69,.22)", qrInk: "#0b2545", qrBg: "#fff", stripeA: "#00209f", stripeB: "#c8102e", stripe: .6, qrBorder: "#d5dce8" },
+    noir:    { bg0: "#0b0b0c", bg1: "#0b0b0c", glowA: null, glowB: null, accent: "#d21034", accentText: "#ff4d63", band: "#d21034", bandText: "#fff", text: "#fff", soft: "rgba(255,255,255,.8)", frame: "#fff", shadow: null, ph0: "#2a2a2e", ph1: "#1a1a1d", phInk: "rgba(255,255,255,.16)", qrInk: "#0b0b0c", qrBg: "#fff", stripeA: "#d21034", stripeB: "#d21034", stripe: .6 }
+  };
+  var P = PALETTES[(document.body && document.body.getAttribute("data-palette")) || "classic"] || PALETTES.classic;
+  function setPalette(n) { if (PALETTES[n]) { P = PALETTES[n]; schedule(); } }
   var MAX_BYTES = 15 * 1024 * 1024, MAX_EDGE = 2200;
 
   var S = { name: "", fmt: "story", qr: true, photo: null, zoom: 1, ox: 0, oy: 0 };
@@ -46,23 +54,21 @@
 
   /* ---------------------------------------------------------------- dessin */
   function drawBackground(L) {
-    var g = ctx.createLinearGradient(0, 0, 0, L.H); g.addColorStop(0, C.navy2); g.addColorStop(1, "#030818");
+    var g = ctx.createLinearGradient(0, 0, 0, L.H); g.addColorStop(0, P.bg0); g.addColorStop(1, P.bg1);
     ctx.fillStyle = g; ctx.fillRect(0, 0, L.W, L.H);
-    var r1 = ctx.createRadialGradient(L.W, 0, 0, L.W, 0, L.W * 0.95); r1.addColorStop(0, "rgba(210,16,52,.55)"); r1.addColorStop(1, "rgba(210,16,52,0)");
-    ctx.fillStyle = r1; ctx.fillRect(0, 0, L.W, L.H);
-    var r2 = ctx.createRadialGradient(0, L.H, 0, 0, L.H, L.W * 0.9); r2.addColorStop(0, "rgba(0,32,159,.6)"); r2.addColorStop(1, "rgba(0,32,159,0)");
-    ctx.fillStyle = r2; ctx.fillRect(0, 0, L.W, L.H);
-    // liseré aux couleurs du drapeau
-    ctx.fillStyle = C.flagBlue; ctx.fillRect(0, L.H - L.stripe, L.W / 2, L.stripe);
-    ctx.fillStyle = C.red; ctx.fillRect(L.W / 2, L.H - L.stripe, L.W / 2, L.stripe);
+    if (P.glowA) { var r1 = ctx.createRadialGradient(L.W, 0, 0, L.W, 0, L.W * 0.95); r1.addColorStop(0, P.glowA); r1.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = r1; ctx.fillRect(0, 0, L.W, L.H); }
+    if (P.glowB) { var r2 = ctx.createRadialGradient(0, L.H, 0, 0, L.H, L.W * 0.9); r2.addColorStop(0, P.glowB); r2.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = r2; ctx.fillRect(0, 0, L.W, L.H); }
+    var h = Math.round(L.stripe * P.stripe);
+    ctx.fillStyle = P.stripeA; ctx.fillRect(0, L.H - h, L.W / 2, h);
+    ctx.fillStyle = P.stripeB; ctx.fillRect(L.W / 2, L.H - h, L.W / 2, h);
   }
 
   function drawName(L) {
     var b = L.name, txt = cleanName(S.name).toUpperCase(), ph = !txt;
     if (ph) txt = t("c.name_ph").toUpperCase();
-    ctx.fillStyle = ph ? "rgba(210,16,52,.55)" : C.red; rr(b.x, b.y, b.w, b.h, 20); ctx.fill();
+    ctx.globalAlpha = ph ? 0.55 : 1; ctx.fillStyle = P.band; rr(b.x, b.y, b.w, b.h, 20); ctx.fill(); ctx.globalAlpha = 1;
     var maxW = b.w - 72, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = P.bandText; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     var s1 = fit(txt, 400, "Anton", maxW, b.h * 0.78, 18), words = txt.split(" ");
     var two = null;
     if (words.length > 1 && s1 < Math.max(64, b.h * 0.44)) {
@@ -91,8 +97,8 @@
   }
   function drawPhoto(L) {
     var p = L.photo;
-    ctx.fillStyle = C.red; rr(p.x + 18, p.y + 18, p.w, p.h, p.r); ctx.fill();
-    ctx.fillStyle = "#fff"; rr(p.x - 10, p.y - 10, p.w + 20, p.h + 20, p.r + 8); ctx.fill();
+    if (P.shadow) { ctx.fillStyle = P.shadow; rr(p.x + 18, p.y + 18, p.w, p.h, p.r); ctx.fill(); }
+    ctx.fillStyle = P.frame; rr(p.x - 10, p.y - 10, p.w + 20, p.h + 20, p.r + 8); ctx.fill();
     ctx.save(); rr(p.x, p.y, p.w, p.h, p.r); ctx.clip();
     if (S.photo) {
       var iw = S.photo.width, ih = S.photo.height, sc = Math.max(p.w / iw, p.h / ih) * S.zoom, dw = iw * sc, dh = ih * sc;
@@ -100,10 +106,10 @@
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
       ctx.drawImage(S.photo, p.x + (p.w - dw) / 2 + S.ox * mx, p.y + (p.h - dh) / 2 + S.oy * my, dw, dh);
     } else {
-      var g = ctx.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h); g.addColorStop(0, "#1b3a9a"); g.addColorStop(1, "#0a1a55");
+      var g = ctx.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h); g.addColorStop(0, P.ph0); g.addColorStop(1, P.ph1);
       ctx.fillStyle = g; ctx.fillRect(p.x, p.y, p.w, p.h);
       var ini = initials(), cx = p.x + p.w / 2, cy = p.y + p.h / 2;
-      ctx.fillStyle = "rgba(255,255,255,.16)";
+      ctx.fillStyle = P.phInk;
       if (ini) { ctx.textAlign = "center"; ctx.textBaseline = "middle"; font(400, Math.min(p.h * 0.5, p.w * 0.6), "Anton"); ctx.fillText(ini, cx, cy); }
       else { ctx.beginPath(); ctx.arc(cx, cy - p.h * 0.1, Math.min(p.w, p.h) * 0.17, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(cx, p.y + p.h * 0.88, Math.min(p.w, p.h) * 0.38, p.h * 0.28, 0, Math.PI, 0); ctx.fill(); }
     }
@@ -119,14 +125,14 @@
     var tt = total(S1, S2); if (tt > b.h) { var k = b.h / tt; S1 *= k; S2 *= k; tt = total(S1, S2); }
     var x = b.align === "center" ? b.x + b.w / 2 : b.x, y = b.y + (b.h - tt) / 2, gap = S1 * 0.15;
     ctx.textAlign = b.align; ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = "#fff"; font(400, S1, fam); y += cap(S1); ctx.fillText(lines[0], x, y);
+    ctx.fillStyle = P.text; font(400, S1, fam); y += cap(S1); ctx.fillText(lines[0], x, y);
     y += gap + cap(S1); ctx.fillText(lines[1], x, y);
-    ctx.fillStyle = C.red2; font(400, S2, fam); y += gap + cap(S2); ctx.fillText(lines[2], x, y);
+    ctx.fillStyle = P.accentText; font(400, S2, fam); y += gap + cap(S2); ctx.fillText(lines[2], x, y);
   }
 
   function drawSecondary(L) {
     var s = L.sec, text = "Mwen anvi viv byen nan peyi m.";
-    ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.textAlign = s.align; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = P.text; ctx.textAlign = s.align; ctx.textBaseline = "alphabetic";
     var x = s.align === "center" ? s.x + s.w / 2 : s.x;
     if (s.wrap) {
       font(600, s.size, "Inter"); var a = "Mwen anvi viv", c = "byen nan peyi m.";
@@ -144,14 +150,15 @@
   }
   function drawSignature(L) {
     var s = L.sig;
-    ctx.fillStyle = C.red; ctx.fillRect(s.x - 24, s.y, 8, 78);
+    ctx.fillStyle = P.accent; ctx.fillRect(s.x - 24, s.y, 8, 78);
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = "#fff"; font(700, 40, "Inter"); ctx.fillText("Roosevelt Forestal", s.x, s.y + 34);
-    ctx.fillStyle = "rgba(255,255,255,.78)"; font(500, 30, "Inter"); ctx.fillText("rooseveltforestal.com", s.x, s.y + 74);
+    ctx.fillStyle = P.text; font(700, 40, "Inter"); ctx.fillText("Roosevelt Forestal", s.x, s.y + 34);
+    ctx.fillStyle = P.soft; font(500, 30, "Inter"); ctx.fillText("rooseveltforestal.com", s.x, s.y + 74);
     var q = getQR(); if (!S.qr || !q) return;
     var pad = 12, size = L.qr.size, box = size + pad * 2;
-    ctx.fillStyle = "#fff"; rr(L.qr.x - pad, L.qr.y - pad, box, box, 14); ctx.fill();
-    var cell = size / q.length; ctx.fillStyle = C.navy;
+    ctx.fillStyle = P.qrBg; rr(L.qr.x - pad, L.qr.y - pad, box, box, 14); ctx.fill();
+    if (P.qrBorder) { ctx.strokeStyle = P.qrBorder; ctx.lineWidth = 3; rr(L.qr.x - pad, L.qr.y - pad, box, box, 14); ctx.stroke(); }
+    var cell = size / q.length; ctx.fillStyle = P.qrInk;
     for (var r = 0; r < q.length; r++) for (var c = 0; c < q.length; c++) if (q[r][c]) ctx.fillRect(Math.floor(L.qr.x + c * cell), Math.floor(L.qr.y + r * cell), Math.ceil(cell), Math.ceil(cell));
   }
 
@@ -346,7 +353,7 @@
     var ready = document.fonts && document.fonts.load ? Promise.all([document.fonts.load("400 100px Anton"), document.fonts.load("600 40px Inter"), document.fonts.load("700 40px Inter")]) : Promise.resolve();
     ready.then(schedule, schedule);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
-    RF._flyer = { S: S, paint: paint, loadFile: loadFile, toBlob: toBlob, set: function (k, v) { S[k] = v; schedule(); } }; // utilisé par les tests
+    RF._flyer = { S: S, setPalette: setPalette, palettes: PALETTES, paint: paint, loadFile: loadFile, toBlob: toBlob, set: function (k, v) { S[k] = v; schedule(); } }; // utilisé par les tests
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

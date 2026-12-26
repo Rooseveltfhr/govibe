@@ -70,7 +70,7 @@
       a.addEventListener("click", function () { document.body.classList.remove("nav-open"); });
     });
   }
-  var more = $(".nav-more"), moreBtn = $(".nav-more-btn");
+  var more = $("button.nav-more-btn") && $(".nav-more"), moreBtn = $("button.nav-more-btn");
   if (more && moreBtn) {
     moreBtn.addEventListener("click", function (e) {
       e.stopPropagation();
@@ -89,15 +89,15 @@
     var seg = path.split("/")[0].replace(/\.html$/, "");
     var map = {
       "": "home", index: "home", about: "about", ecosystem: "ecosystem", speaking: "speaking", media: "media",
-      contact: "contact", programme: "programme", propositions: "programme", proposition: "programme",
+      contact: "contact", programme: "programme", propositions: "propositions", proposition: "propositions",
       actualites: "actualites", article: "actualites", videos: "videos", video: "videos",
-      "espace-citoyen": "espace-citoyen", newsletter: "newsletter", recherche: "",
+      "espace-citoyen": "espace-citoyen", newsletter: "newsletter", recherche: "", engagement: "engagement", mouvman: "mouvman",
     };
     map[RF.campaignPath] = "campagne";
     var key = map[seg];
     if (!key) return;
     $$('.nav-links [data-nav="' + key + '"]').forEach(function (a) { a.classList.add("active"); a.setAttribute("aria-current", "page"); });
-    if ($('.nav-more-menu .active')) $(".nav-more-btn").classList.add("active");
+    $$(".nav-more").forEach(function (g) { if ($(".nav-more-menu .active", g)) $(".nav-more-btn", g).classList.add("active"); });
   })();
 
   /* ---- Apparition au scroll ---- */

@@ -28,7 +28,7 @@
 .nav-links { gap: 26px; }
 .nav-links > a, .nav-more-btn { font-size: .8rem; letter-spacing: .08em; }
 .nav-more { position: relative; }
-.nav-more-btn { background: none; border: 0; cursor: pointer; font: inherit; font-weight: 500; text-transform: uppercase; color: rgba(255,255,255,.72); padding: 6px 0; display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; letter-spacing: .08em; }
+.nav-more-btn { background: none; border: 0; cursor: pointer; font: inherit; text-decoration: none; position: relative; font-weight: 500; text-transform: uppercase; color: rgba(255,255,255,.72); padding: 6px 0; display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; letter-spacing: .08em; }
 .nav-more-btn:hover, .nav-more-btn.active { color: #fff; }
 .nav-more-menu { position: absolute; right: -10px; top: 100%; min-width: 220px; background: rgba(17,17,20,.97); border: 1px solid var(--line); border-radius: 14px; padding: 8px; opacity: 0; visibility: hidden; transform: translateY(8px); transition: .25s var(--ease); box-shadow: var(--shadow); }
 .nav-more.open .nav-more-menu, .nav-more:hover .nav-more-menu, .nav-more:focus-within .nav-more-menu { opacity: 1; visibility: visible; transform: none; }
@@ -40,7 +40,7 @@
 .lang-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .lang-switch button { background: none; border: 0; color: rgba(255,255,255,.6); font: 600 .7rem var(--font-body); letter-spacing: .08em; padding: 7px 10px; cursor: pointer; }
 .lang-switch button.on { background: var(--gold-grad); color: #000; }
-@media (max-width: 1100px) {
+@media (max-width: 1279px) {
   .nav-links { overflow-y: auto; padding: 120px 24px 40px; gap: 20px; justify-content: flex-start; }
   .nav-more-btn { display: none; }
   .nav-more-menu { position: static; opacity: 1; visibility: visible; transform: none; background: none; border: 0; box-shadow: none; padding: 0; text-align: center; }
@@ -268,3 +268,18 @@ button.btn-ghost, .btn-ghost { background: transparent; }
 .post-card h2 { font-size: 1.3rem; line-height: 1.15; letter-spacing: .03em; }
 .pdf-cta h2 { margin-bottom: 4px; }
 .toc-title { font-size: .72rem; letter-spacing: .26em; text-transform: uppercase; color: var(--gold); margin-bottom: 12px; font-weight: 700; }
+
+/* ---------- Accueil recentré : pastilles + liens de cartes ---------- */
+.pill-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; list-style: none; }
+.pill-row li { border: 1px solid rgba(232, 200, 106, .5); color: var(--gold-2); border-radius: 999px; padding: 8px 18px; font-size: .78rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.card .more { font-weight: 700; font-size: .85rem; letter-spacing: .06em; color: var(--gold-2); border-bottom: 1px solid currentColor; padding-bottom: 2px; }
+.on-light .card .more { color: #7a5a0e; }
+
+/* ---------- Navigation à 6 rubriques : jamais de retour à la ligne ---------- */
+.nav-links { gap: 15px; }
+.nav-links > a, .nav-links .nav-more-btn { white-space: nowrap; font-size: .74rem; letter-spacing: .05em; font-weight: 500; }
+.nav-more-btn svg { flex: none; }
+.brand-name { font-size: 1.1rem; }
+.empty .empty-t { font-family: var(--font-display); text-transform: uppercase; font-size: 1.5rem; margin-bottom: 10px; color: #fff; letter-spacing: .03em; }
+.on-light .empty .empty-t { color: #000; }
+.on-light .card .tag { color: #7a5a0e; }

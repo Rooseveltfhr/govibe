@@ -48,7 +48,7 @@ function r_program(): void {
     $body = hero(t('prog_kicker'), t('prog_title'), t('prog_lead'));
     $body .= '<section style="padding-top:20px"><div class="wrap">';
     if (!$chapters) {
-        $body .= '<div class="empty"><h3>' . e(t('prog_empty_t')) . '</h3><p>' . e(t('prog_empty')) . '</p><p class="mt-2"><a class="btn btn-gold" href="' . e(url('espace-citoyen')) . '">' . e(t('citizen_title')) . '</a></p></div>';
+        $body .= '<div class="empty"><p class="empty-t">' . e(t('prog_empty_t')) . '</p><p>' . e(t('prog_empty')) . '</p><p class="mt-2"><a class="btn btn-gold" href="' . e(url('espace-citoyen')) . '">' . e(t('citizen_title')) . '</a></p></div>';
     } else {
         $body .= $cta . '<div class="toolbar">' . search_box('propositions') . '<a class="btn btn-ghost" href="' . e(url('propositions')) . '">' . e(t('props_title')) . ' →</a></div>';
         $toc = '<aside class="toc" aria-label="' . e(t('chapters')) . '"><p class="toc-title">' . e(t('chapters')) . '</p>';
@@ -80,7 +80,7 @@ function r_props(): void {
     $body = hero(t('prog_kicker'), t('props_title'), t('props_lead'));
     $body .= '<section style="padding-top:20px"><div class="wrap"><div class="toolbar">' . search_box('propositions', $qv, array_filter(['cat' => $cat, 'type' => $type])) . '<a class="btn btn-ghost" href="' . e(url('programme')) . '">' . e(t('prog_title')) . ' →</a></div>';
     $body .= cat_chips(categories('theme'), $cat, 'propositions', array_filter(['q' => $qv, 'type' => $type])) . '<div style="height:12px"></div>' . type_chips(PROPOSAL_TYPES, $type, 'propositions', array_filter(['q' => $qv, 'cat' => $cat])) . '<div style="height:34px"></div>';
-    if (!$items) $body .= '<div class="empty"><h3>' . e(t('no_result')) . '</h3></div>';
+    if (!$items) $body .= '<div class="empty"><p class="empty-t">' . e(t('no_result')) . '</p></div>';
     else { $body .= '<div class="grid c3">'; foreach ($items as $r) $body .= card($r); $body .= '</div>' . pager($page, $more, $keep, 'propositions'); }
     $body .= '</div></section>';
     page(['title' => t('props_title'), 'desc' => t('props_lead'), 'path' => 'propositions', 'body' => $body, 'robots' => $qv !== '' || $page > 1 ? 'noindex,follow' : 'index,follow']);
@@ -130,7 +130,7 @@ function r_news(): void {
         if ($feat) { $body .= '<h2 style="font-size:1.6rem;margin-bottom:20px">' . e(t('featured')) . '</h2><div class="grid c2" style="margin-bottom:50px">'; foreach ($feat as $f) $body .= card($f, false); $body .= '</div>'; }
     }
     $body .= '<div class="news-layout"><div>';
-    if (!$items) $body .= '<div class="empty"><h3>' . e(t('no_result')) . '</h3></div>';
+    if (!$items) $body .= '<div class="empty"><p class="empty-t">' . e(t('no_result')) . '</p></div>';
     else { $body .= '<h2 style="font-size:1.6rem;margin-bottom:20px">' . e(t('latest')) . '</h2><div class="grid c2">'; foreach ($items as $r) $body .= card($r); $body .= '</div>' . pager($page, $more, array_filter(['q' => $qv, 'cat' => $cat, 'type' => $type]), 'actualites'); }
     $body .= '</div><aside>';
     $top = rows("SELECT c.title,c.slug,c.views FROM content c WHERE c.kind='article' AND " . visible_sql('c') . ' AND c.views>0 ORDER BY c.views DESC LIMIT 5');
@@ -169,7 +169,7 @@ function r_videos(): void {
     $body .= '<section style="padding-top:20px"><div class="wrap">';
     if (!$filtered) { $f = list_content('video', ['featured' => 1], 1); if ($f) $body .= '<div class="two-col" style="margin-bottom:56px"><div>' . video_player($f[0]['youtube_id'], $f[0]['title']) . '</div><div><span class="badge">' . e(t('featured')) . '</span><h2 class="mt-1" style="font-size:2.2rem"><a href="' . e(url('video/' . $f[0]['slug'])) . '">' . e($f[0]['title']) . '</a></h2><p class="lead mt-1">' . e(trunc((string)$f[0]['summary'], 220)) . '</p></div></div>'; }
     $body .= '<div class="toolbar">' . search_box('videos', $qv, array_filter(['cat' => $cat])) . '</div>' . cat_chips(categories('video'), $cat, 'videos', array_filter(['q' => $qv])) . '<div style="height:34px"></div>';
-    if (!$items) $body .= '<div class="empty"><h3>' . e(t('no_result')) . '</h3></div>';
+    if (!$items) $body .= '<div class="empty"><p class="empty-t">' . e(t('no_result')) . '</p></div>';
     else { $body .= '<div class="grid c3">'; foreach ($items as $r) $body .= card($r); $body .= '</div>' . pager($page, $more, array_filter(['q' => $qv, 'cat' => $cat]), 'videos'); }
     $body .= '</div></section>' . newsletter_band();
     page(['title' => t('videos_title'), 'desc' => t('videos_lead'), 'path' => 'videos', 'body' => $body, 'scripts' => video_script(), 'robots' => $filtered ? 'noindex,follow' : 'index,follow']);
@@ -204,7 +204,7 @@ function r_search(): void {
             foreach ($res as $r) $body .= card($r); $body .= '</div>';
             if ($more) $body .= '<p class="mt-1"><a class="btn btn-ghost" href="' . e(url($m[1]) . '?q=' . rawurlencode($qv)) . '">' . e(t('see_all')) . ' →</a></p>';
         }
-        if (!$any) $body .= '<div class="empty"><h3>' . e(t('no_result')) . '</h3></div>';
+        if (!$any) $body .= '<div class="empty"><p class="empty-t">' . e(t('no_result')) . '</p></div>';
     }
     page(['title' => t('search_title'), 'path' => 'recherche', 'body' => $body . '</div></section>', 'robots' => 'noindex,follow']);
 }
@@ -290,7 +290,7 @@ function r_press_pdf(): void { require_once ROOT . '/app/pdf.php'; pdf_send(pdf_
 /* ------------------------------------------------------------ SEO : sitemap + RSS */
 function r_sitemap(): void {
     header('Content-Type: application/xml; charset=utf-8');
-    $u = ['' => '1.0', 'about.html' => '0.8', 'ecosystem.html' => '0.8', 'speaking.html' => '0.7', 'media.html' => '0.7', 'contact.html' => '0.6', 'programme' => '0.9', 'propositions' => '0.8', 'actualites' => '0.8', 'videos' => '0.8', 'espace-citoyen' => '0.7', 'newsletter' => '0.5', 'nou-pa-nan-bel-diskou-anko' => '0.9'];
+    $u = ['' => '1.0', 'about.html' => '0.8', 'ecosystem.html' => '0.8', 'speaking.html' => '0.7', 'media.html' => '0.7', 'contact.html' => '0.6', 'programme' => '0.9', 'propositions' => '0.8', 'actualites' => '0.8', 'videos' => '0.8', 'espace-citoyen' => '0.7', 'newsletter' => '0.5', 'nou-pa-nan-bel-diskou-anko' => '0.9', 'mouvman' => '0.9', 'engagement' => '0.9'];
     echo '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
     foreach ($u as $p => $pr) echo '<url><loc>' . e(site_url($p)) . '</loc><priority>' . $pr . '</priority></url>';
     foreach (rows('SELECT kind,slug,updated_at FROM content c WHERE ' . visible_sql('c')) as $r) echo '<url><loc>' . e(site_url(content_path($r))) . '</loc><lastmod>' . gmdate('Y-m-d', strtotime($r['updated_at'] . ' UTC')) . '</lastmod><priority>0.7</priority></url>';
@@ -321,9 +321,43 @@ function r_press(): void {
         $items = list_content('article', ['type' => $ty], 3); if (!$items) continue; $any = true;
         $b .= '<h3 class="mt-3" style="margin-bottom:16px">' . e($lbl) . '</h3><div class="grid c3">'; foreach ($items as $r) $b .= card($r); $b .= '</div><p class="mt-1"><a class="btn btn-ghost" href="' . e(url('actualites?type=' . $ty)) . '">' . e(t('see_all')) . ' →</a></p>';
     }
-    if (!$any) $b .= '<div class="empty"><h3>Bientôt disponible</h3><p>Les communiqués, discours et interviews seront publiés ici.</p></div>';
+    if (!$any) $b .= '<div class="empty"><p class="empty-t">Bientôt disponible</p><p>Les communiqués, discours et interviews seront publiés ici.</p></div>';
     $b .= '</div></section><section><div class="wrap"><div class="section-head"><p class="kicker">Galerie</p><h2>La vie de l\'écosystème</h2></div><div class="gallery">';
     for ($i = 1; $i <= 7; $i++) $b .= media_box(url("assets/img/gallery-$i.jpg"), 'Photo ' . $i, sprintf('%02d', $i));
     $b .= '</div></div></section><section class="cta-band"><div class="wrap"><h2>Contact presse</h2><p class="lead">Interviews, demandes d\'images, invitations : <a href="mailto:' . e((string)setting('press_email')) . '" style="color:var(--gold-2);text-decoration:underline">' . e((string)setting('press_email')) . '</a></p><div class="hero-actions"><a class="btn btn-gold" href="' . e(url('speaking.html#book')) . '">Planifier une interview</a><a class="btn btn-ghost" href="' . e(url('contact.html')) . '">Page contact</a></div></div></section>';
     page(['title' => 'Presse & Media', 'desc' => 'Biographies, photos officielles, dossier de presse, communiqués, discours, interviews et contact presse de Roosevelt Forestal.', 'path' => 'media.html', 'body' => $b, 'type' => 'profile']);
+}
+
+/* ------------------------------------------------------------ ENGAGEMENT POLITIQUE (hub) */
+function r_engagement(): void {
+    $vision = trim((string)setting('political_vision')) ?: "Je m'engage pour la transformation économique et sociale d'Haïti, avec des solutions concrètes, mesurables et construites avec les citoyens.";
+    $jr = trim((string)setting('jeanrabel_text')) ?: "Jean-Rabel est ma priorité territoriale. Mon travail s'organise autour de l'eau, de l'agriculture, de l'emploi, des infrastructures, de l'éducation, de la gouvernance et de la participation citoyenne.";
+    $axes = ['Eau' => 'eau', 'Agriculture' => 'agriculture', 'Emploi' => 'emploi', 'Infrastructures' => 'infrastructures', 'Éducation' => 'education', 'Gouvernance' => 'gouvernance', 'Participation citoyenne' => 'participation'];
+    $b = hero('Engagement politique', 'Engagement politique', 'Ma vision, mes priorités et mes propositions pour Jean-Rabel et pour Haïti.');
+    $b .= '<section style="padding-top:10px"><div class="wrap two-col"><div><p class="kicker">Ma vision</p><p class="bio-short">' . nl2br(e($vision)) . '</p></div><div class="hero-actions" style="justify-content:flex-end;align-self:end"><a class="btn btn-gold" href="' . e(url('programme')) . '" data-track="program_click" data-track-ref="engagement">Lire le programme</a><a class="btn btn-ghost" href="' . e(url('propositions')) . '">Toutes les propositions</a></div></div></section>';
+    // Jean-Rabel
+    $more = false; $tot = 0; $jrItems = list_content('proposal', ['cat' => 'developpement-territorial'], 3, 0, 'recent', $more, $tot);
+    $b .= '<section class="on-light"><div class="wrap"><div class="section-head"><p class="kicker">Priorité territoriale</p><h2>Pour Jean-Rabel</h2><p class="lead mt-1">' . e($jr) . '</p></div><div class="chips" style="margin-bottom:34px">';
+    foreach ($axes as $lbl => $q) $b .= '<a class="chip" href="' . e(url('propositions') . '?q=' . rawurlencode($q)) . '">' . e($lbl) . '</a>';
+    $b .= '</div>';
+    if ($jrItems) { $b .= '<div class="grid c3">'; foreach ($jrItems as $r) $b .= card($r); $b .= '</div>'; }
+    else $b .= '<div class="empty"><p class="empty-t">Propositions en cours de publication</p><p>Les propositions pour le territoire seront publiées ici dès leur validation.</p></div>';
+    $b .= '</div></section>';
+    // priorités nationales
+    $b .= '<section><div class="wrap"><div class="section-head"><p class="kicker">Priorités nationales</p><h2>Seize chantiers</h2></div><div class="chips">';
+    foreach (categories('theme') as $c) $b .= '<a class="chip" href="' . e(url('propositions') . '?cat=' . $c['slug']) . '">' . e(cat_name($c, lang())) . '</a>';
+    $b .= '</div></div></section>';
+    // prises de position
+    $pos = []; foreach (['discours', 'tribune', 'opinion', 'communique', 'interview'] as $ty) foreach (list_content('article', ['type' => $ty], 2) as $r) $pos[$r['id']] = $r;
+    usort($pos, fn($x, $y) => strcmp((string)($y['publish_at'] ?: $y['created_at']), (string)($x['publish_at'] ?: $x['created_at'])));
+    $b .= '<section class="on-ink"><div class="wrap"><div class="section-head"><p class="kicker">Prises de position</p><h2>Discours, tribunes &amp; interventions</h2></div>';
+    if ($pos) { $b .= '<div class="grid c3">'; foreach (array_slice($pos, 0, 3) as $r) $b .= card($r); $b .= '</div><p class="mt-2"><a class="btn btn-ghost" href="' . e(url('actualites')) . '">' . e(t('see_all')) . ' →</a></p>'; }
+    else $b .= '<div class="empty"><p class="empty-t">Bientôt disponible</p><p>Discours, tribunes et prises de position seront publiés ici.</p></div>';
+    $b .= '</div></section>';
+    // preuves de travail
+    $b .= '<section><div class="wrap"><div class="section-head"><p class="kicker">Preuves de travail</p><h2>Ce que j\'ai déjà construit</h2><p class="lead mt-1">Mon expérience d\'ingénieur et d\'entrepreneur nourrit mes propositions : des plateformes utiles, des formations, des résultats.</p></div><div class="grid c3">';
+    foreach ([['Tchekela.com', 'Retrouver ses documents perdus.'], ['Klasyo.org', "Éducation par le numérique."], ['HOSPIFY', 'Outils numériques pour la santé.']] as [$n, $d]) $b .= '<article class="card"><h3>' . e($n) . '</h3><p>' . e($d) . '</p></article>';
+    $b .= '</div><p class="mt-2"><a class="btn btn-ghost" href="' . e(url('ecosystem.html')) . '">Toutes les réalisations →</a></p></div></section>';
+    $b .= '<section class="cta-band"><div class="wrap"><h2>Nou vle viv byen nan peyi n.</h2><p class="lead">Rejoignez le mouvement ou écrivez-moi : votre voix compte.</p><div class="hero-actions"><a class="btn btn-red" href="' . e(url('mouvman/')) . '">Rejoindre le mouvement</a><a class="btn btn-ghost" href="' . e(url('espace-citoyen')) . '">Espace citoyen</a></div></div></section>';
+    page(['title' => 'Engagement politique', 'desc' => 'La vision, les priorités et les propositions de Roosevelt Forestal pour Jean-Rabel et pour Haïti : eau, agriculture, emploi, infrastructures, éducation, gouvernance.', 'path' => 'engagement', 'body' => $b, 'type' => 'website']);
 }

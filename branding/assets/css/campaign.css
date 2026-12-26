@@ -101,3 +101,14 @@ details.adj summary { cursor: pointer; font-size: .85rem; font-weight: 600; colo
 .cm-join { background: linear-gradient(135deg, var(--red), #8f0a22); text-align: center; padding: clamp(60px, 7vw, 90px) 0; }
 .cm-join h2 { margin-bottom: 14px; }
 .cm-join p { max-width: 36em; margin: 0 auto 28px; font-size: 1.15rem; }
+
+/* ---------- Page « Rejoindre le mouvement » (autonome) ---------- */
+.mv-hero { padding: 200px 0 56px; background: radial-gradient(70% 90% at 85% 0%, rgba(210,16,52,.28), transparent 60%), linear-gradient(180deg, #0a1a55 0%, #060f33 100%); }
+.mv-title { font-family: var(--font-display); text-transform: uppercase; font-weight: 400; font-size: clamp(3rem, 9vw, 7rem); line-height: .96; margin: 0 0 22px; }
+.mv-hero .lead { color: rgba(255,255,255,.85); max-width: 40em; }
+.mv-note { margin-top: 14px; font-size: .9rem; color: rgba(255,255,255,.65); }
+.mv-tool { padding-top: clamp(40px, 5vw, 70px); }
+.mv-cta { text-align: center; }
+.mv-cta-title { font-size: clamp(2.2rem, 5.5vw, 4rem); color: var(--blue-deep); margin-bottom: 16px; }
+@media (max-width: 900px) { .mv-hero { padding-top: 175px; } }
+.step-h h2 { font-size: 1.35rem; letter-spacing: .03em; color: var(--blue-deep); line-height: 1.1; }

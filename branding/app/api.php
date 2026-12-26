@@ -8,7 +8,7 @@ function api_track(): void {
     if (!throttle_ok('trk:' . ip_hash(), 120, 60)) json_out(['ok' => false], 429);
     $d = json_decode(substr((string)file_get_contents('php://input'), 0, 600), true);
     $e = is_array($d) ? (string)($d['e'] ?? '') : '';
-    $allowed = ['campaign_view', 'flyer_generated', 'flyer_download', 'share_click', 'program_click', 'program_pdf', 'ribbon_click'];
+    $allowed = ['campaign_view', 'movement_view', 'flyer_generated', 'flyer_download', 'share_click', 'program_click', 'program_pdf', 'ribbon_click'];
     if (!in_array($e, $allowed, true)) json_out(['ok' => false], 400);
     $r = strtolower(substr(preg_replace('~[^a-zA-Z0-9:|_./-]~', '', (string)($d['r'] ?? '')), 0, 80));
     stat_add($e, $r);

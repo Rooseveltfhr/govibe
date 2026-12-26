@@ -76,7 +76,7 @@ function a_dashboard(): void {
     $net = []; foreach (rows("SELECT ref, SUM(n) n FROM stats WHERE event='share_click' GROUP BY ref") as $r) { $ref = (string)$r['ref']; $name = strpos($ref, 'campaign:') === 0 ? substr($ref, 9) : explode('|', $ref)[0]; $net[$name] = ($net[$name] ?? 0) + (int)$r['n']; }
     arsort($net);
     $body = a_flash() . '<div class="stats">'
-        . $card('Visites page campagne', $sum('campaign_view'), '30 j : ' . $sum('campaign_view', 30)) . $card('dont via QR code', (int)val("SELECT COALESCE(SUM(n),0) FROM stats WHERE event='campaign_view' AND ref='qr'"))
+        . $card('Visites « Rejoindre le mouvement »', $sum('movement_view'), '30 j : ' . $sum('movement_view', 30)) . $card('dont via QR code', (int)val("SELECT COALESCE(SUM(n),0) FROM stats WHERE event='movement_view' AND ref='qr'")) . $card('Visites page campagne', $sum('campaign_view'), '30 j : ' . $sum('campaign_view', 30))
         . $card('Flyers générés', $sum('flyer_generated')) . $card('Téléchargements de flyers', $sum('flyer_download'))
         . $card('Clics de partage (total)', array_sum($net)) . $card('Clics vers le programme', $sum('program_click')) . $card('Programme PDF téléchargé', $sum('program_pdf_dl') + $sum('program_pdf'))
         . $card('Inscrits newsletter', (int)val("SELECT COUNT(*) FROM subscribers WHERE status='confirmed'"), 'en attente : ' . (int)val("SELECT COUNT(*) FROM subscribers WHERE status='pending'"))
@@ -92,8 +92,8 @@ function a_dashboard(): void {
         if (!$t) $body .= '<p class="muted">Aucune vue.</p>'; else { $body .= '<table>'; foreach ($t as $r) $body .= '<tr><td><a href="' . e(url('admin/content/edit?id=' . $r['id'])) . '">' . e(trunc($r['title'], 50)) . '</a></td><td class="r">' . (int)$r['views'] . '</td></tr>'; $body .= '</table>'; }
         $body .= '</div>';
     }
-    $body .= '</div><div class="card"><h2>14 derniers jours (campagne)</h2><table><tr><th>Jour</th><th class="r">Visites</th><th class="r">Flyers</th><th class="r">Téléchargements</th></tr>';
-    for ($i = 0; $i < 14; $i++) { $d = gmdate('Y-m-d', strtotime("-$i days")); $g = fn($ev) => (int)val('SELECT COALESCE(SUM(n),0) FROM stats WHERE day=? AND event=?', [$d, $ev]); $body .= '<tr><td>' . $d . '</td><td class="r">' . $g('campaign_view') . '</td><td class="r">' . $g('flyer_generated') . '</td><td class="r">' . $g('flyer_download') . '</td></tr>'; }
+    $body .= '</div><div class="card"><h2>14 derniers jours (mouvement)</h2><table><tr><th>Jour</th><th class="r">Visites</th><th class="r">Flyers</th><th class="r">Téléchargements</th></tr>';
+    for ($i = 0; $i < 14; $i++) { $d = gmdate('Y-m-d', strtotime("-$i days")); $g = fn($ev) => (int)val('SELECT COALESCE(SUM(n),0) FROM stats WHERE day=? AND event=?', [$d, $ev]); $body .= '<tr><td>' . $d . '</td><td class="r">' . $g('movement_view') . '</td><td class="r">' . $g('flyer_generated') . '</td><td class="r">' . $g('flyer_download') . '</td></tr>'; }
     $body .= '</table><p class="muted">Mesures anonymes : aucun nom, aucune photo ni adresse IP n\'est enregistré. Les photos des flyers ne quittent jamais l\'appareil du visiteur.</p></div>';
     a_layout('Tableau de bord', $body, '');
 }
@@ -276,7 +276,7 @@ function a_settings(array $u): void {
             elseif (strlen((string)$_POST['new']) < 10) a_flash('Nouveau mot de passe : 10 caractères minimum.', 'err');
             else { q('UPDATE users SET pass=? WHERE id=?', [password_hash((string)$_POST['new'], PASSWORD_DEFAULT), $u['id']]); a_flash('Mot de passe modifié.'); }
         } else {
-            foreach (['site_url', 'timezone', 'admin_email', 'mail_from', 'press_email', 'bio_short', 'bio_long', 'consultation_title', 'consultation_question'] as $k) {
+            foreach (['site_url', 'timezone', 'admin_email', 'mail_from', 'press_email', 'bio_short', 'bio_long', 'political_vision', 'jeanrabel_text', 'consultation_title', 'consultation_question'] as $k) {
                 $v = trim((string)($_POST[$k] ?? ''));
                 if ($k === 'site_url' && !preg_match('~^https?://[a-z0-9.-]+(:\d+)?$~i', rtrim($v, '/'))) continue;
                 if ($k === 'timezone' && !in_array($v, timezone_identifiers_list(), true)) continue;
@@ -290,6 +290,7 @@ function a_settings(array $u): void {
     $ta = fn($k, $l, $r = 4) => '<label>' . $l . '<textarea name="' . $k . '" rows="' . $r . '">' . e((string)setting($k)) . '</textarea></label>';
     $b = a_flash() . '<form method="post" class="card edit">' . csrf_field() . '<h2>Site</h2><div class="g2">' . $f('site_url', 'Adresse du site (sans / final)') . $f('timezone', 'Fuseau horaire') . '</div><div class="g3">' . $f('admin_email', 'E-mail qui reçoit les notifications', 'email') . $f('mail_from', 'Expéditeur des e-mails', 'email') . $f('press_email', 'Contact presse', 'email') . '</div>'
         . '<h2>Biographies (page Presse & Media + dossier de presse)</h2>' . $ta('bio_short', 'Biographie courte', 4) . $ta('bio_long', 'Biographie complète', 10)
+        . '<h2>Engagement politique (page /engagement)</h2>' . $ta('political_vision', 'Ma vision (court paragraphe)', 4) . $ta('jeanrabel_text', 'Texte « Pour Jean-Rabel »', 4)
         . '<h2>Consultation citoyenne</h2><p class="muted">Remplissez pour ouvrir une consultation (onglet « Consultation » de l\'espace citoyen). Laissez vide pour la fermer.</p>' . $f('consultation_title', 'Titre de la consultation') . $ta('consultation_question', 'Question posée aux citoyens', 3) . '<button class="btn">Enregistrer</button></form>';
     $b .= '<form method="post" class="card edit">' . csrf_field() . '<h2>Changer le mot de passe</h2><input type="hidden" name="do" value="password"><div class="g2"><label>Mot de passe actuel<input type="password" name="current" required autocomplete="current-password"></label><label>Nouveau (10 caractères min.)<input type="password" name="new" required minlength="10" autocomplete="new-password"></label></div><button class="btn">Modifier</button></form>';
     a_layout('Réglages', $b, 'settings');
