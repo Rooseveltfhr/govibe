@@ -1,0 +1,73 @@
+name: TAGTOA app
+
+# L'application autonome (tagtoa-app/) + son paquet de déploiement. Séparé de ci.yml :
+# ici on teste l'HÔTE (connexion, rôles, démarrage du vrai module) et le ZIP livré.
+on:
+  push:
+    branches: ["**"]
+    paths: ["tagtoa-app/**", "Modules/Tagtoa/**", "tools/*tagtoa-bundle*", ".github/workflows/tagtoa-app.yml"]
+  pull_request:
+    paths: ["tagtoa-app/**", "Modules/Tagtoa/**", "tools/*tagtoa-bundle*", ".github/workflows/tagtoa-app.yml"]
+
+jobs:
+  app-tests:
+    name: TAGTOA app — tests de l'hôte
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+          extensions: sqlite3, pdo_sqlite
+      - name: Installer (avec le module copié depuis ../Modules/Tagtoa)
+        working-directory: tagtoa-app
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Audit des dépendances (bloque sur toute vulnérabilité connue)
+        working-directory: tagtoa-app
+        run: composer audit --no-interaction
+      - name: Tests
+        working-directory: tagtoa-app
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+  module-laravel13:
+    name: TAGTOA module — suite complète sur Laravel 13 (framework de production)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+          extensions: sqlite3, pdo_sqlite, zip, gd
+      - name: Suite du module (Testbench 11 / PHPUnit 12)
+        run: tools/test-module-on-laravel13.sh
+
+  bundle:
+    name: TAGTOA app — paquet de déploiement + test de fumée
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+          extensions: sqlite3, pdo_sqlite
+      - name: Construire le zip
+        run: tools/build-tagtoa-bundle.sh dist
+      - name: Test de fumée (dézip → migrate → HTTP)
+        run: tools/smoke-tagtoa-bundle.sh dist/tagtoa-bundle.zip
+      - name: Publier le zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: tagtoa-bundle
+          path: |
+            dist/tagtoa-bundle.zip
+            dist/tagtoa-bundle.zip.sha256
+          retention-days: 30

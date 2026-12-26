@@ -178,7 +178,7 @@ class HotelReservationsTest extends TestCase
 
     /* ---------- validation ---------- */
 
-    /** @dataProvider badInputs */
+    #[\PHPUnit\Framework\Attributes\DataProvider('badInputs')]
     public function test_invalid_requests_create_nothing(array $extra, string $kind = 'night'): void
     {
         [, $menu, , $nuit, $moment] = $this->hotel();

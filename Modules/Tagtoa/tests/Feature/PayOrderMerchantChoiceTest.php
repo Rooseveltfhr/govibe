@@ -142,7 +142,7 @@ class PayOrderMerchantChoiceTest extends TestCase
 
     /* ---------- le téléphone et les erreurs ---------- */
 
-    /** @dataProvider phones */
+    #[\PHPUnit\Framework\Attributes\DataProvider('phones')]
     public function test_a_phone_typed_in_a_natural_way_is_accepted_and_stored_clean(string $typed, string $stored): void
     {
         $m = $this->method('natcash', true, 't-1', ['account_number' => '4400 2222']);
@@ -162,7 +162,7 @@ class PayOrderMerchantChoiceTest extends TestCase
         ];
     }
 
-    /** @dataProvider badPhones */
+    #[\PHPUnit\Framework\Attributes\DataProvider('badPhones')]
     public function test_a_bad_phone_is_refused_with_a_visible_message(string $typed): void
     {
         $m = $this->method('natcash', true, 't-1', ['account_number' => '4400 2222']);

@@ -59,13 +59,17 @@ class BackupVerifyCommand extends Command
         // Toutes les tables de la base doivent figurer dans le dump.
         $dansDump = $this->tablesDuDump($dernier);
         try {
-            $vives = array_values(array_filter(Schema::getTableListing(), fn ($t) => ! str_starts_with((string) $t, 'sqlite_')));
+            // Laravel ≥ 11 renvoie « schéma.table » (ex. « main.sqlite_sequence ») : on retire le préfixe
+            // AVANT de filtrer, sinon les tables internes de SQLite ne sont plus reconnues.
+            $vives = array_values(array_filter(
+                array_map(fn ($t) => preg_replace('/^.*\./', '', (string) $t), Schema::getTableListing()),
+                fn ($t) => ! str_starts_with($t, 'sqlite_')
+            ));
         } catch (\Throwable $e) {
             $vives = [];
             $this->warn('   liste des tables vivantes indisponible : comparaison des tables ignorée.');
         }
         if ($vives !== []) {
-            $vives = array_map(fn ($t) => preg_replace('/^.*\./', '', (string) $t), $vives);   // « schéma.table » → « table »
             $absentes = array_values(array_diff($vives, $dansDump));
             if ($absentes !== []) {
                 $problemes++;

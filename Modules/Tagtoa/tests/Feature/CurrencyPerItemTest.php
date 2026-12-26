@@ -109,7 +109,7 @@ class CurrencyPerItemTest extends TestCase
         $this->assertSame('1320.000000', CurrencyRate::sole()->rate);
     }
 
-    /** @dataProvider invalidRates */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidRates')]
     public function test_invalid_rates_are_refused(array $input, string $key): void
     {
         $this->patron();
@@ -484,7 +484,7 @@ class CurrencyPerItemTest extends TestCase
         $this->assertFalse((bool) $q->is_active);
     }
 
-    /** @dataProvider lookalikeCodes */
+    #[\PHPUnit\Framework\Attributes\DataProvider('lookalikeCodes')]
     public function test_codes_are_ascii_letters_or_currency_symbols_only(string $code): void
     {
         $this->patron();
