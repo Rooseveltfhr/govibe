@@ -26,7 +26,7 @@ php artisan migrate --force >/dev/null || fail "migrate"
 php artisan storage:link >/dev/null
 [ -L "$DIR/public_html/storage" ] || fail "storage:link n'a pas créé le lien dans public_html (.public-path ignoré ?)"
 
-(cd "$DIR/public_html" && php -S "127.0.0.1:$PORT" index.php >"$DIR/server.log" 2>&1) &
+(cd "$DIR/public_html" && exec php -S "127.0.0.1:$PORT" index.php >"$DIR/server.log" 2>&1) &
 PID=$!
 for _ in $(seq 1 30); do curl -s -o /dev/null "$BASE/up" && break; sleep 0.3; done
 
