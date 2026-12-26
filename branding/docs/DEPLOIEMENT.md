@@ -67,3 +67,20 @@ Le site est conçu en deux couches :
 **Retour à la version complète** : dès qu'un hébergement PHP est disponible (le VPS, ou un petit hébergement mutualisé à quelques dollars par mois), envoyez le ZIP complet — aucune modification de code n'est nécessaire.
 
 > Important : l'aperçu WhatsApp/Facebook de la campagne dépend de `assets/img/og-campaign.jpg` et des balises de la page : ils fonctionnent en statique.
+
+## Déploiement automatique depuis GitHub (VPS connecté)
+Le workflow `.github/workflows/deploy-branding.yml` publie `branding/` sur le VPS avec les **mêmes secrets que TAGTOA** (`VPS_SSH_KEY`, `VPS_HOST`, `VPS_USER`, `VPS_PORT`).
+
+**Dossier cible** : secret optionnel `VPS_BRANDING_PATH` (ex. `/home/admin/domains/rooseveltforestal.com/public_html`). S'il est absent, il est déduit de `VPS_APP_PATH` (`…/domains/rooseveltforestal.com/public_html`).
+
+**Pré-requis sur le VPS (une seule fois)** : domaine `rooseveltforestal.com` ajouté dans DirectAdmin (Domain Setup), DNS pointé vers le VPS, SSL Let's Encrypt, PHP 7.4+ activé.
+
+**Fonctionnement**
+- *Push/merge sur `main` touchant `branding/`* → déploiement réel (n'affecte pas TAGTOA : son déploiement ne se déclenche que sur `Modules/Tagtoa/**`).
+- *Actions → « Deploy rooseveltforestal.com » → Run workflow* → **simulation** par défaut (case « dry_run » cochée) : liste ce qui serait copié/supprimé sans rien modifier. Décochez pour déployer.
+- Préservés à chaque déploiement : `data/` (base, abonnés, messages), `uploads/` (images), `.well-known/` (certificats SSL), `cgi-bin/`, `error_log`, `*.log`, `.htpasswd`, `php.ini`, `.user.ini`.
+- Supprimés : les anciens fichiers qui ne sont plus dans le dépôt (ex. ancien `sitemap.xml` statique qui masquerait le plan du site dynamique).
+- Les protections `data/.htaccess` et `uploads/.htaccess` sont créées si elles manquent (jamais écrasées).
+- Après déploiement : vérification publique (`/`, `/mouvman/`, `/programme`, `/sitemap.xml`, et `/data/`, `/app/core.php` qui doivent être refusés).
+
+**Première installation de l'admin** : ouvrir `https://rooseveltforestal.com/admin`, lire le code dans `data/SETUP-CODE.txt` (File Manager), puis créer le compte.
