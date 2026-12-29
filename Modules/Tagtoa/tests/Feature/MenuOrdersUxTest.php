@@ -56,7 +56,7 @@ class MenuOrdersUxTest extends TestCase
 
     /* ---------- une action principale : l'étape suivante ---------- */
 
-    /** @dataProvider cycle */
+    #[\PHPUnit\Framework\Attributes\DataProvider('cycle')]
     public function test_the_primary_button_is_the_next_step_of_the_cycle(array $attrs, ?string $next, ?string $label): void
     {
         $step = (new Order($attrs))->nextStep();

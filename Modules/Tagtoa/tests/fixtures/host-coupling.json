@@ -28,6 +28,8 @@
         "app/Http/Controllers/Event/StaffController.php": 1,
         "app/Http/Controllers/Event/StaffTerminalController.php": 1,
         "app/Http/Controllers/Event/WalletController.php": 1,
+        "app/Http/Controllers/Hotel/ChatBoardController.php": 1,
+        "app/Http/Controllers/Hotel/ChatController.php": 1,
         "app/Http/Controllers/Hotel/HotelHomeController.php": 1,
         "app/Http/Controllers/Hotel/PortalController.php": 1,
         "app/Http/Controllers/Hotel/RequestController.php": 1,

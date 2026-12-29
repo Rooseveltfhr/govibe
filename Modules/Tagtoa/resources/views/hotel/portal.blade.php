@@ -45,6 +45,39 @@
         </div>
     @endif
 
+    {{-- HC-1 — écrire à la réception. Sans script, le formulaire marche (l'identifiant du message est posé ici) ; avec script, on
+         retrouve la conversation en cours de CET appareil (son lien n'est gardé que sur le téléphone de l'invité). --}}
+    <div class="card" id="hc-card">
+        <h2>{{ __('Écrire à la réception') }}</h2>
+        <p class="m" id="hc-resume" style="display:none;margin-bottom:8px"><a class="btn" id="hc-resume-a" href="#" style="text-decoration:none">{{ __('Reprendre ma conversation') }}</a></p>
+        <form method="POST" action="{{ route('tagtoa.hotel.chat.start', $standId) }}">
+            @csrf
+            <input type="hidden" name="client_uuid" value="{{ \Illuminate\Support\Str::uuid() }}">
+            <input type="hidden" name="tk" value="{{ $chatToken }}">
+            <textarea name="body" rows="3" maxlength="500" required placeholder="{{ __('Votre question ou votre demande…') }}"></textarea>
+            <button class="btn">{{ __('Envoyer') }}</button>
+        </form>
+        <p class="m" style="margin-top:10px">{{ __('Vous recevez la réponse ici, sur votre téléphone : sans appel, sans compte.') }}</p>
+        {{-- HC-2 — WhatsApp, en OPTION : seulement si l'hôtel a déclaré un numéro. Un simple lien (wa.me), ouvert dans l'application de l'invité. --}}
+        @php $wa = \Modules\Tagtoa\App\Support\Hotel\HotelCatalog::whatsappUrl($profile?->reception_whatsapp, __('Bonjour, je suis dans la chambre :r (:h).', ['r' => $room->label, 'h' => $hotel->name])); @endphp
+        @if($wa)
+            <p style="margin:12px 0 0"><a class="btn" href="{{ $wa }}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;background:#1FA855">{{ __('Écrire sur WhatsApp') }}</a></p>
+            <p class="m" style="margin-top:6px;font-size:12.5px">{{ __('Sur WhatsApp, la réception verra votre numéro.') }}</p>
+        @endif
+    </div>
+    <script>
+    (function(){
+        try {
+            var u = localStorage.getItem('hc:link:' + @json($standId));
+            // Seul un lien de CE site vers une conversation est repris : jamais une adresse écrite par autre chose.
+            if (u && /^\/h\/chat\/HC-[A-Z0-9]{8}\/[a-f0-9]{32}$/.test(u)) {
+                document.getElementById('hc-resume-a').href = u + '?s=' + encodeURIComponent(@json($standId));
+                document.getElementById('hc-resume').style.display = 'block';
+            }
+        } catch (e) {}
+    })();
+    </script>
+
     @if($services->isNotEmpty())
         <div class="card">
             <h2>{{ __('Services') }}</h2>

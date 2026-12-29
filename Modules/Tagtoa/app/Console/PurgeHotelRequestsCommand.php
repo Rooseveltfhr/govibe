@@ -13,7 +13,8 @@ use Modules\Tagtoa\App\Support\Hotel\HotelRequestRules as R;
  * Rétention des demandes d'invités (H5) : le texte libre (précision de l'invité, motif de refus) est
  * EFFACÉ pour les demandes closes depuis plus de N jours, et pour toute demande vieille de plus de
  * 2×N jours même restée ouverte. La ligne (service, statut, dates) reste pour les statistiques ;
- * seul ce qu'un invité a pu écrire disparaît. Rejouable sans effet.
+ * seul ce qu'un invité a pu écrire disparaît. Les messages de la messagerie (HC-1) suivent leur propre délai (30 jours).
+ * Rejouable sans effet.
  */
 class PurgeHotelRequestsCommand extends Command
 {
@@ -73,6 +74,11 @@ class PurgeHotelRequestsCommand extends Command
         $this->info("Réservations : données de l'invité effacées sur $rez ligne(s).");
 
         $this->info("Commandes de chambre : données de l'invité effacées sur $o ligne(s).");
+
+        // Messagerie (HC-1) : les messages des conversations inactives depuis HotelChatRules::PURGE_DAYS (30 jours) sont effacés.
+        // Délai propre à la messagerie (plus court que les demandes : on y écrit plus librement) ; la conversation reste, vidée.
+        $m = app(\Modules\Tagtoa\App\Services\Hotel\HotelChatService::class)->purge();
+        $this->info("Messagerie : $m message(s) d'invité effacé(s).");
 
         return self::SUCCESS;
     }

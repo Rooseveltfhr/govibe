@@ -65,6 +65,10 @@ class BackupDatabaseCommandTest extends TestCase
     {
         foreach (glob($this->dir.'/*') ?: [] as $f) { @unlink($f); }
         @rmdir($this->dir);
+        // asMysql() a fait de « fakemysql » la connexion par défaut. Laravel ≥ 11 la rouvre à la
+        // fin du test pour annuler la transaction de RefreshDatabase (et échoue : l'hôte n'existe
+        // pas). On rend donc la connexion réelle AVANT de laisser le parent nettoyer.
+        config(['database.default' => 'testbench']);
         parent::tearDown();
     }
 

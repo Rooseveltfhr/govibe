@@ -76,12 +76,27 @@ Route::get('/pay/i/{reference}', [PayPublic::class, 'apiCheckout'])->name('tagto
 // connecté. Débit large : c'est la requête la plus fréquente de la plateforme.
 Route::get('/s/{standId}', [\Modules\Tagtoa\App\Http\Controllers\Stand\StandPublicController::class, 'show'])
     ->middleware('throttle:300,1,stand-scan')->name('tagtoa.stand.show');
+// HC-1 — service worker de la messagerie (la page de conversation s'ouvre même sans réseau). Déclaré AVANT `/h/{standId}` :
+// sinon « sw.js » serait lu comme l'identifiant d'un support.
+Route::get('/h/sw.js', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'serviceWorker'])
+    ->middleware('throttle:120,1,hotel-chat-sw')->name('tagtoa.hotel.chat.sw');
 // H4 — portail de la chambre d'hôtel derrière le QR. Public ; TOUT est revérifié à chaque requête.
 Route::get('/h/{standId}', [\Modules\Tagtoa\App\Http\Controllers\Hotel\PortalController::class, 'show'])
     ->middleware('throttle:300,1,hotel-portal')->name('tagtoa.hotel.portal');
 // H5 — demandes de l'invité (sans compte). Création : jeton récent + plafonds ; suivi : référence + secret de 128 bits.
 Route::post('/h/{standId}/request', [\Modules\Tagtoa\App\Http\Controllers\Hotel\PortalController::class, 'request'])
     ->middleware('throttle:60,1,hotel-request')->name('tagtoa.hotel.request');
+// HC-1 — messagerie invité ↔ réception (sans compte). Ouverture : jeton récent + plafonds ; ensuite référence + secret de 128 bits.
+// Les lectures (toutes les 3 s tant que la conversation est ouverte) ont un plafond par ADRESSE très large — un Wi-Fi d'hôtel partage
+// la sienne entre des dizaines d'invités — et un vrai plafond par CONVERSATION dans le contrôleur.
+Route::post('/h/{standId}/chat', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'start'])
+    ->middleware('throttle:60,1,hotel-chat-start')->name('tagtoa.hotel.chat.start');
+Route::get('/h/chat/{reference}/{secret}', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'show'])
+    ->middleware('throttle:300,1,hotel-chat')->name('tagtoa.hotel.chat');
+Route::get('/h/chat/{reference}/{secret}/feed', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'feed'])
+    ->middleware('throttle:3000,1,hotel-chat-feed')->name('tagtoa.hotel.chat.feed');
+Route::post('/h/chat/{reference}/{secret}/send', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'send'])
+    ->middleware('throttle:600,1,hotel-chat-send')->name('tagtoa.hotel.chat.send');
 Route::get('/h/track/{reference}/{secret}', [\Modules\Tagtoa\App\Http\Controllers\Hotel\PortalController::class, 'track'])
     ->middleware('throttle:120,1,hotel-track')->name('tagtoa.hotel.track');
 Route::post('/h/track/{reference}/{secret}/cancel', [\Modules\Tagtoa\App\Http\Controllers\Hotel\PortalController::class, 'cancel'])
@@ -411,6 +426,13 @@ Route::middleware(['auth', 'valid.user', 'role:admin|super_admin', 'multi_tenant
         Route::get('/board/alerts', [$board, 'alerts'])->middleware('throttle:60,1')->name('board.alerts');
         Route::post('/board/{id}/status', [$board, 'status'])->whereNumber('id')->name('board.status');
         Route::post('/board/reservations/{id}/status', [$board, 'reservationStatus'])->whereNumber('id')->name('board.reservation.status');
+        // HC-1 — messagerie avec les invités (réception, gérant, patron).
+        $chat = \Modules\Tagtoa\App\Http\Controllers\Hotel\ChatBoardController::class;
+        Route::get('/board/messages', [$chat, 'index'])->name('board.messages');
+        Route::get('/board/messages/{id}', [$chat, 'show'])->whereNumber('id')->name('board.thread');
+        Route::get('/board/messages/{id}/feed', [$chat, 'feed'])->whereNumber('id')->middleware('throttle:240,1')->name('board.thread.feed');
+        Route::post('/board/messages/{id}/reply', [$chat, 'reply'])->whereNumber('id')->middleware('throttle:120,1')->name('board.thread.reply');
+        Route::post('/board/messages/{id}/close', [$chat, 'close'])->whereNumber('id')->middleware('throttle:60,1')->name('board.thread.close');
         // H5 — demandes des invités (liste et traitement). Rôles du personnel et alertes : H6.
         Route::get('/requests', [\Modules\Tagtoa\App\Http\Controllers\Hotel\RequestController::class, 'index'])->name('requests');
         Route::post('/requests/bulk', [\Modules\Tagtoa\App\Http\Controllers\Hotel\RequestController::class, 'bulk'])->name('requests.bulk');

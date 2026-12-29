@@ -107,7 +107,7 @@ class HotelServicesTest extends TestCase
         $this->assertNull(HotelService::first()->menu_id);
     }
 
-    /** @dataProvider invalidInputs */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidInputs')]
     public function test_invalid_input_is_refused_and_nothing_is_created(array $input, string $key): void
     {
         $this->compte();
@@ -200,7 +200,7 @@ class HotelServicesTest extends TestCase
         $this->assertSame(HotelServiceRules::MAX_PER_HOTEL, HotelService::count());
     }
 
-    /** @dataProvider otherTypes */
+    #[\PHPUnit\Framework\Attributes\DataProvider('otherTypes')]
     public function test_only_hotels_can_manage_services(string $type): void
     {
         $this->compte();

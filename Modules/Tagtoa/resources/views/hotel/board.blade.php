@@ -10,6 +10,15 @@
     <form method="POST" action="{{ route('tagtoa.hotel.board.logout') }}" style="display:inline">@csrf<button class="btn btn-o btn-sm">{{ __('Changer de personne') }}</button></form>
 </div>
 
+@if($chatMay)
+    <a href="{{ route('tagtoa.hotel.board.messages') }}" class="card" style="display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit;margin-bottom:10px">
+        <i class="fa-solid fa-comments" style="font-size:20px"></i>
+        <b style="flex:1">{{ __('Messages des invités') }}</b>
+        @if($chatUnread > 0)<span class="pill g">{{ trans_choice(':n non lu|:n non lus', $chatUnread, ['n' => $chatUnread]) }}</span>@endif
+        <i class="fa-solid fa-chevron-right" style="color:var(--muted)"></i>
+    </a>
+@endif
+
 @if($totalOuvertes > $requests->count())
     <div class="card" style="border-left:4px solid var(--amber,#E0A100);font-size:13.5px">{{ __(':n demandes plus anciennes ne sont pas affichées. Clôturez-les depuis l\'écran « Demandes ».', ['n' => $totalOuvertes - $requests->count()]) }}</div>
 @endif
@@ -93,12 +102,13 @@
 (function(){
     var dernier = {{ (int) $requests->max('id') }};
     var dernierResa = {{ (int) $resas->max('id') }};
+    var dernierChat = {{ (int) $chatLatest }};
     function verifier(){
         fetch(@json(route('tagtoa.hotel.board.alerts')), {headers:{'Accept':'application/json'}, credentials:'same-origin'})
             .then(function(r){ return r.ok ? r.json() : null; })
             .then(function(j){
                 if (!j) return;
-                if (j.latest_id > dernier || (j.resa_latest_id || 0) > dernierResa) { if (window.TagtoaSound) { TagtoaSound.alerte(8); } location.reload(); }
+                if (j.latest_id > dernier || (j.resa_latest_id || 0) > dernierResa || (j.chat_latest_id || 0) > dernierChat) { if (window.TagtoaSound) { TagtoaSound.alerte(8); } location.reload(); }
             }).catch(function(){});
     }
     setInterval(verifier, 15000);
