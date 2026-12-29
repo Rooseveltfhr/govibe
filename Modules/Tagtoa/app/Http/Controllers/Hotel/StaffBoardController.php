@@ -12,6 +12,7 @@ use Modules\Tagtoa\App\Models\Business\Business;
 use Modules\Tagtoa\App\Models\Hotel\HotelRoom;
 use Modules\Tagtoa\App\Models\Staff\Staff;
 use Modules\Tagtoa\App\Services\Audit\AuditService;
+use Modules\Tagtoa\App\Services\Hotel\HotelChatService as ChatSvc;
 use Modules\Tagtoa\App\Services\Hotel\HotelRequestService as Svc;
 use Modules\Tagtoa\App\Services\Hotel\HotelReservationService as ResaSvc;
 use Modules\Tagtoa\App\Support\Hotel\HotelReservationRules as ResaR;
@@ -31,7 +32,7 @@ use Modules\Tagtoa\App\Support\Tenant;
  */
 class StaffBoardController extends Controller
 {
-    public function __construct(protected StaffService $staff, protected Svc $requests, protected ResaSvc $reservations)
+    public function __construct(protected StaffService $staff, protected Svc $requests, protected ResaSvc $reservations, protected ChatSvc $chat)
     {
     }
 
@@ -55,7 +56,14 @@ class StaffBoardController extends Controller
         $resaNew = $this->reservations->queryFor($hotel->id, $me)->where('status', 'new');
         $totalResas = (clone $resaNew)->count();
 
+        // Messagerie (HC-1) : seulement pour qui tient la conversation avec les invités (patron, gérant, réception).
+        $chatMay = $this->chat->staffMaySee($me, $hotel->id);
+        $chatAlerts = $chatMay ? $this->chat->alerts($hotel->id, $me) : ['chat_latest_id' => 0, 'chat_unread' => 0];
+
         return view('tagtoa::hotel.board', [
+            'chatMay'    => $chatMay,
+            'chatUnread' => $chatAlerts['chat_unread'],
+            'chatLatest' => $chatAlerts['chat_latest_id'],
             'resas'      => (clone $resaNew)->orderByDesc('id')->limit(100)->get(),
             'totalResas' => $totalResas,
             'hotel'    => $hotel,
@@ -181,7 +189,7 @@ class StaffBoardController extends Controller
         $q = $this->requests->queryFor($hotel->id, $me);
         $resa = $this->reservations->queryFor($hotel->id, $me)->where('status', 'new');
 
-        return response()->json([
+        return response()->json($this->chat->alerts($hotel->id, $me) + [
             'resa_latest_id' => (int) ((clone $resa)->max('id') ?? 0),
             'resa_pending'   => (clone $resa)->count(),
             // Sur les demandes OUVERTES seulement, comme l'écran : sur toutes, une demande récente annulée ou

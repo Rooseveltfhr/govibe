@@ -63,6 +63,7 @@ class PortalController extends Controller
         return $this->entetes(response()->view('tagtoa::hotel.portal', $ctx + [
             'standId'     => $ctx['stand']->public_id,
             'token'       => HotelPortalToken::issue($ctx['stand']->public_id),
+            'chatToken'   => HotelPortalToken::issue($ctx['stand']->public_id),   // jeton à usage unique propre à la messagerie (HC-1)
             'requestable' => HotelRequestRules::REQUESTABLE_KINDS,
             'commande'    => $commande,
         ]));
