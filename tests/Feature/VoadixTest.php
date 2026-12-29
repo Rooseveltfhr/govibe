@@ -6,6 +6,7 @@ use App\Models\Abonnement;
 use App\Models\CommandeAbonnement;
 use App\Models\CommandeDomaine;
 use App\Models\Domaine;
+use App\Models\Invoice;
 use App\Models\OutboundMessage;
 use App\Models\PasserellePaiement;
 use App\Models\Plan;
@@ -97,7 +98,8 @@ class VoadixTest extends TestCase
     public function test_aucune_phrase_commune_n_est_oubliee_en_anglais_ou_en_espagnol(): void
     {
         $phrases = [];
-        foreach ([...File::allFiles(app_path()), new \SplFileInfo(resource_path('views/emails/domaine.blade.php'))] as $f) {
+        foreach ([...File::allFiles(app_path()), new \SplFileInfo(resource_path('views/emails/domaine.blade.php')),
+            new \SplFileInfo(resource_path('views/factures/pdf.blade.php'))] as $f) {
             $code = file_get_contents($f->getPathname());
             preg_match_all("/->mot\\((?:\\$\\w+(?: > 1)? \\? )?'((?:[^'\\\\]|\\\\.)*)'(?: : '((?:[^'\\\\]|\\\\.)*)')?/", $code, $m);
             array_push($phrases, ...array_filter([...$m[1], ...$m[2]]));
@@ -112,6 +114,8 @@ class VoadixTest extends TestCase
         array_push($phrases, ...array_values(Abonnement::statuts()), ...array_values(CommandeAbonnement::statuts()),
             ...['Paiement en attente', 'En cours de traitement', 'Transfert en cours', 'Annulée', 'Livrée'],
             ...['N\'est plus chez GOVIBE', 'Expiré', 'À renouveler', 'Actif']);
+        preg_match_all("/=> '((?:[^'\\\\]|\\\\.)*)',/", file_get_contents(app_path('Services/Factures/ReglementFacture.php')), $m);
+        array_push($phrases, ...array_filter($m[1], fn ($t) => str_ends_with($t, '.')), ...array_values(Invoice::statutsClient()));
         $phrases = array_unique(array_map('stripslashes', $phrases));
         $this->assertGreaterThan(40, count($phrases));
 

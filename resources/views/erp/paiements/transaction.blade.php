@@ -43,6 +43,20 @@
                     @endif
                 @endforeach
 
+                @if ($paiement->preuve)
+                    <div class="flex justify-between gap-3">
+                        <span class="text-gray-400">Reçu du client</span>
+                        <a class="text-blue-600 hover:underline font-medium" href="{{ route('erp.preuves.fichier', $paiement->preuve) }}" target="_blank" rel="noopener">Voir la capture</a>
+                    </div>
+                @endif
+
+                @if ($paiement->payable instanceof \App\Models\Invoice)
+                    <div class="flex justify-between gap-3">
+                        <span class="text-gray-400">Facture</span>
+                        <a class="text-blue-600 hover:underline font-medium" href="{{ route('erp.invoices.show', $paiement->payable) }}">{{ $paiement->payable->reference }}</a>
+                    </div>
+                @endif
+
                 @if ($paiement->echec_motif)
                     <div class="pt-2 mt-2 border-t border-gray-100 dark:border-slate-700">
                         <span class="text-gray-400 block mb-1">Motif</span>

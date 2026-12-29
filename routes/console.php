@@ -17,6 +17,10 @@ Schedule::command('abonnements:facturer')
     ->dailyAt('06:00')
     ->withoutOverlapping();
 
+// Avant la tournée de 06:00 et les rappels de 08:00 : un paiement abouti ne se
+// réclame pas.
+Schedule::command('factures:relire-paiements')->everyTenMinutes()->withoutOverlapping(30);
+
 // Noms de domaine. « traiter » est le filet de la file d'attente : une commande
 // payée est exécutée même si le worker est tombé.
 Schedule::command('domaines:traiter')->everyFiveMinutes()->withoutOverlapping(30);

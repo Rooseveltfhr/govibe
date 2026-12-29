@@ -338,7 +338,7 @@ class VoadixPortailTest extends TestCase
 
         $this->get(self::V.'/account')->assertOk()->assertSee('Starter hebergement')->assertSee('Web hosting')->assertSee('12.50 USD')
             ->assertSee($d->nom)->assertDontSee('AI-1')->assertDontSee('FA-FORMATION')->assertDontSee('HTG')->assertDontSee('autre.com');
-        $this->get(self::V.'/account/invoices')->assertSee('FA-HEB')->assertSee('How to pay')
+        $this->get(self::V.'/account/invoices')->assertSee('FA-HEB')->assertSee('Pay the invoice')
             ->assertDontSee('FA-FORMATION')->assertDontSee('FA-BROUILLON')->assertDontSee('FA-AUTRE');
         $this->get(self::V.'/account/domains/'.$autreDomaine->uuid)->assertNotFound();
         $this->get(self::V.'/account/domains/'.$autreDomaine->uuid.'/renew')->assertNotFound();

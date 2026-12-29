@@ -8,6 +8,7 @@
 
 use App\Http\Controllers\Portail\AuthController;
 use App\Http\Controllers\Portail\DomaineController;
+use App\Http\Controllers\Portail\FactureController;
 use App\Http\Controllers\Portail\MotDePasseController;
 use App\Http\Controllers\Portail\TableauBordController;
 use Illuminate\Support\Facades\Route;
@@ -46,6 +47,11 @@ return function (array $c): void {
         Route::get('/', [TableauBordController::class, 'index'])->name('tableau-bord');
         Route::get($c['services'], [TableauBordController::class, 'services'])->name('services');
         Route::get($c['factures'], [TableauBordController::class, 'factures'])->name('factures');
+        Route::prefix($c['factures'].'/{reference}')->where(['reference' => '[A-Za-z0-9\-]+'])->name('factures.')->group(function () {
+            Route::get('/', [FactureController::class, 'show'])->middleware('throttle:60,1,portail-facture')->name('show');
+            Route::get('/pdf', [FactureController::class, 'pdf'])->middleware('throttle:20,1,portail-pdf')->name('pdf');
+            Route::post('/', [FactureController::class, 'payer'])->middleware('throttle:10,10,portail-payer')->name('payer');
+        });
 
         Route::prefix($c['domaines'])->name('domaines.')->group(function () use ($c) {
             Route::get('/', [DomaineController::class, 'index'])->name('index');

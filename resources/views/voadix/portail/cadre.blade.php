@@ -4,7 +4,7 @@
 @php
   $m = \App\Support\Marque::courante();
   $onglets = ['tableau-bord' => 'nav_accueil', 'services' => 'nav_services', 'domaines.index' => 'nav_domaines', 'factures' => 'nav_factures'];
-  $ici = fn ($r) => request()->routeIs("voadix.*.portail.$r") || ($r === 'domaines.index' && request()->routeIs('voadix.*.portail.domaines.*'));
+  $ici = fn ($r) => request()->routeIs("voadix.*.portail.$r") || ($r === 'domaines.index' && request()->routeIs('voadix.*.portail.domaines.*')) || ($r === 'factures' && request()->routeIs('voadix.*.portail.factures.*'));
 @endphp
 <div class="onglets"><div class="large">
   <nav aria-label="{{ __('voadix.compte.mon_compte') }}">

@@ -22,11 +22,13 @@ class TarifPasserelle
      * Rend null quand la conversion nécessaire n'a aucun taux réglé : la
      * passerelle n'est alors pas proposable pour ce montant.
      *
+     * @param  array{devise: string, taux: float, montant: float}|null  $gele  Conversion
+     *                                                                         déjà écrite sur une facture : elle prime sur le taux du jour.
      * @return array{devise: string, taux: float|null, montant: float}|null
      */
-    public function pour(PasserellePaiement $passerelle, float $montant, string $devise): ?array
+    public function pour(PasserellePaiement $passerelle, float $montant, string $devise, ?array $gele = null): ?array
     {
-        $devisePaiement = $this->devisePour($passerelle, $devise);
+        $devisePaiement = $this->devisePour($passerelle, $devise, $gele);
 
         if ($devisePaiement === null) {
             return null;
@@ -34,6 +36,10 @@ class TarifPasserelle
 
         if ($devisePaiement === $devise) {
             return ['devise' => $devise, 'taux' => null, 'montant' => round($montant, 2)];
+        }
+
+        if ($gele && $gele['devise'] === $devisePaiement) {
+            return $gele;
         }
 
         $taux = TauxChange::actuel($devise, $devisePaiement);
@@ -57,7 +63,7 @@ class TarifPasserelle
      * La devise du plan est toujours préférée : ne pas convertir vaut mieux
      * que convertir, il n'y a alors aucun écart possible.
      */
-    private function devisePour(PasserellePaiement $passerelle, string $devise): ?string
+    private function devisePour(PasserellePaiement $passerelle, string $devise, ?array $gele): ?string
     {
         $supportees = array_values(array_filter($passerelle->devises_supportees ?? []));
 
@@ -72,7 +78,7 @@ class TarifPasserelle
         }
 
         foreach ($supportees as $candidate) {
-            if (TauxChange::actuel($devise, $candidate) !== null) {
+            if (($gele['devise'] ?? null) === $candidate || TauxChange::actuel($devise, $candidate) !== null) {
                 return $candidate;
             }
         }
@@ -90,7 +96,7 @@ class TarifPasserelle
      *
      * @return array<int, array{passerelle: PasserellePaiement, devise: string, taux: float|null, montant: float}>
      */
-    public function passerellesPour(float $montant, string $devise): array
+    public function passerellesPour(float $montant, string $devise, ?array $gele = null): array
     {
         $resultat = [];
 
@@ -99,7 +105,7 @@ class TarifPasserelle
                 continue;
             }
 
-            $tarif = $this->pour($passerelle, $montant, $devise);
+            $tarif = $this->pour($passerelle, $montant, $devise, $gele);
 
             if ($tarif === null) {
                 continue;

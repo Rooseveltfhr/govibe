@@ -21,6 +21,7 @@ class Paiement extends Model
         'statut', 'reference_externe', 'jeton_externe', 'cle_idempotence',
         'echec_motif', 'charge_utile', 'preuve_paiement_id',
         'approuve_par', 'approuve_le', 'paye_le', 'ip',
+        'marque', 'langue',
     ];
 
     protected $casts = [
@@ -35,6 +36,12 @@ class Paiement extends Model
     public function uniqueIds(): array
     {
         return ['uuid'];
+    }
+
+    /** La passerelle n'a pas répondu à la dernière lecture. */
+    public function sansReponse(): bool
+    {
+        return isset($this->charge_utile['erreur']);
     }
 
     public function getRouteKeyName(): string

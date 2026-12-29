@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\OutboundMessage;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -131,27 +130,6 @@ class NotificationService
         }
     }
 
-    /** Rappel WhatsApp + email pour une facture en retard. */
-    public function invoiceReminder(\App\Models\Invoice $invoice): void
-    {
-        $client = $invoice->client;
-        if (! $client) return;
-
-        $ref  = $invoice->reference;
-        $days = now()->diffInDays($invoice->due_date, false);
-        $late = abs($days).' jour'.( abs($days) > 1 ? 's' : '');
-
-        if ($client->email) {
-            $body = $this->templateInvoiceReminder($invoice, $client, $late, $days < 0);
-            $this->email($client->email, $client->name, "Rappel facture {$ref} — GOVIBE", $body, Invoice::class, $invoice->id);
-        }
-        if ($client->phone) {
-            $intro = $days < 0 ? "⚠️ Votre facture {$ref} est en retard de {$late}." : "📋 Rappel : facture {$ref} due dans {$late}.";
-            $msg   = "GOVIBE Innovation Hub\n{$intro}\nMontant : HTG ".number_format($invoice->total,0,'.',',')."\nContact : govibeht.com";
-            $this->whatsapp($client->phone, $msg, $client->name, Invoice::class, $invoice->id);
-        }
-    }
-
     /** Rappel réservation J-1. */
     public function bookingReminder(\App\Models\Booking $booking): void
     {
@@ -230,7 +208,9 @@ class NotificationService
             'status'         => 'pending',
             'context_type'   => $ctxType,
             'context_id'     => $ctxId,
-            'sent_by'        => Auth::id(),
+            // Un membre de l'équipe seulement : dans l'espace client, la garde
+            // courante est celle du portail, dont les numéros sont d'autres personnes.
+            'sent_by'        => auth('web')->id(),
         ]);
     }
 
@@ -296,22 +276,6 @@ body{margin:0;padding:0;background:#f4f4f4;font-family:Arial,sans-serif}
 <p>Bienvenue dans la communauté GOVIBE AI ! Vous allez recevoir vos accès et les instructions de démarrage très prochainement.</p>
 <a class='btn' href='https://govibeht.com/bootcamp-ai-2026'>Accéder à ma formation</a>";
         return $this->emailWrap('Paiement confirmé — AI Bootcamp 2026', $content);
-    }
-
-    private function templateInvoiceReminder(\App\Models\Invoice $invoice, mixed $client, string $delay, bool $overdue): string
-    {
-        $alert = $overdue
-            ? "<p style='background:#FEF2F2;border-left:4px solid #DC2626;padding:12px;color:#991B1B'>⚠️ Cette facture est en retard de <strong>{$delay}</strong>.</p>"
-            : "<p>📋 Rappel : cette facture arrive à échéance dans <strong>{$delay}</strong>.</p>";
-        $content = "<p>Bonjour <strong>{$client->name}</strong>,</p>{$alert}
-<div class='box'>
-  <b>Référence</b><span>{$invoice->reference}</span>
-  <b style='margin-top:12px'>Montant</b><span>HTG ".number_format($invoice->total,0,'.',',')."</span>
-  <b style='margin-top:12px'>Échéance</b><span>".$invoice->due_date->format('d/m/Y')."</span>
-</div>
-<p>Pour tout arrangement ou question, contactez-nous sans hésiter.</p>
-<a class='btn' href='https://govibeht.com'>Voir ma facture</a>";
-        return $this->emailWrap('Rappel de paiement — '.$invoice->reference, $content);
     }
 
     private function templateBookingReminder(\App\Models\Booking $booking, mixed $client): string

@@ -6,10 +6,13 @@ use App\Models\EvenementPaiement;
 use App\Models\Paiement;
 use App\Models\PasserellePaiement;
 use App\Models\TauxChange;
+use App\Models\User;
 use App\Paiement\PaiementConstate;
 use App\Paiement\RegistrePilotes;
 use App\Paiement\ResultatInitiation;
+use App\Paiement\ResultatVerification;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -115,13 +118,35 @@ class PaiementService
         }
 
         $resultat = $pilote->verifier($paiement, $passerelle);
+
+        // L'appel réseau est fait ; le verdict s'applique d'un bloc. Si la
+        // facture ou la commande ne peut pas suivre, le paiement n'est pas figé
+        // et la prochaine lecture recommence.
+        return DB::transaction(fn () => $this->appliquerVerdict($paiement, $resultat));
+    }
+
+    private function appliquerVerdict(Paiement $paiement, ResultatVerification $resultat): Paiement
+    {
+        // Le retour du navigateur et la notification arrivent ensemble : un
+        // seul des deux applique le verdict.
+        $paiement->setRawAttributes(Paiement::lockForUpdate()->findOrFail($paiement->id)->getAttributes(), true);
         $avant = $paiement->statut;
 
+        if ($paiement->estFige()) {
+            return $paiement;
+        }
+
         if ($resultat->statut !== 'reussi') {
+            // Une somme discordante attend un agent : « pas encore de réponse »
+            // ne l'efface pas, et ne rouvre pas la porte à un second paiement.
+            if ($avant === 'verification' && $resultat->statut !== 'echoue') {
+                return $paiement;
+            }
+
             $paiement->forceFill([
                 'statut' => $resultat->statut === 'echoue' ? 'echoue' : 'en_attente',
                 'echec_motif' => $resultat->erreur,
-                'charge_utile' => $resultat->charge ?: $paiement->charge_utile,
+                'charge_utile' => $resultat->charge ?: Arr::except((array) $paiement->charge_utile, 'erreur'),
             ])->save();
 
             $this->tracer($paiement, 'verification', $avant, $paiement->statut, 'passerelle');
@@ -190,6 +215,7 @@ class PaiementService
                 'echec_motif' => null,
             ])->save();
 
+            $this->classerLaPreuve($paiement, 'verifiee', $userId);
             $this->tracer($paiement, 'approbation_manuelle', $avant, 'reussi', 'agent', $userId);
             $this->prevenirLePayable($paiement, true);
 
@@ -199,23 +225,28 @@ class PaiementService
 
     public function rejeter(Paiement $paiement, int $userId, string $motif): Paiement
     {
-        if ($paiement->estFige()) {
+        return DB::transaction(function () use ($paiement, $userId, $motif) {
+            $paiement = Paiement::lockForUpdate()->find($paiement->id);
+
+            if ($paiement->estFige()) {
+                return $paiement;
+            }
+
+            $avant = $paiement->statut;
+
+            $paiement->forceFill([
+                'statut' => 'echoue',
+                'echec_motif' => $motif,
+                'approuve_par' => $userId,
+                'approuve_le' => now(),
+            ])->save();
+
+            $this->classerLaPreuve($paiement, 'rejetee', $userId);
+            $this->tracer($paiement, 'rejet', $avant, 'echoue', 'agent', $userId);
+            $this->prevenirLePayable($paiement, false);
+
             return $paiement;
-        }
-
-        $avant = $paiement->statut;
-
-        $paiement->forceFill([
-            'statut' => 'echoue',
-            'echec_motif' => $motif,
-            'approuve_par' => $userId,
-            'approuve_le' => now(),
-        ])->save();
-
-        $this->tracer($paiement, 'rejet', $avant, 'echoue', 'agent', $userId);
-        $this->prevenirLePayable($paiement, false);
-
-        return $paiement;
+        });
     }
 
     /**
@@ -236,6 +267,16 @@ class PaiementService
         $paiement->forceFill(['mode' => 'cash'])->save();
 
         return $this->approuverManuel($paiement, $userId);
+    }
+
+    /** La capture suit la décision : l'équipe ne la retrouve pas « à vérifier ». */
+    private function classerLaPreuve(Paiement $paiement, string $statut, int $userId): void
+    {
+        $paiement->preuve?->update([
+            'statut' => $statut,
+            'verifiee_par' => User::find($userId)?->name,
+            'verifiee_le' => now(),
+        ]);
     }
 
     /**

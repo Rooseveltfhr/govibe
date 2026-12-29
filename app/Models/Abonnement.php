@@ -18,7 +18,7 @@ class Abonnement extends Model
         'uuid', 'reference', 'client_id', 'plan_id', 'service', 'plan_nom',
         'statut', 'cycle', 'prix_unitaire', 'devise', 'tca_taux', 'taux_change_htg',
         'date_debut', 'essai_fin', 'periode_debut', 'periode_fin', 'date_prochaine_facture',
-        'renouvellement_auto', 'resilie_le', 'resiliation_effective_le',
+        'renouvellement_auto', 'premiere_periode_reglee_par', 'resilie_le', 'resiliation_effective_le',
         'motif_resiliation', 'notes_internes',
     ];
 
@@ -125,6 +125,12 @@ class Abonnement extends Model
     }
 
     /** Fin de la période qui commence à la date donnée. */
+    /** Premier jour facturé : le début, ou le lendemain de l'essai. */
+    public function premierePeriode(): Carbon
+    {
+        return $this->essai_fin ? $this->essai_fin->copy()->addDay() : $this->date_debut->copy();
+    }
+
     public function finDePeriode(Carbon $debut): Carbon
     {
         return $this->cycle === 'annuel'

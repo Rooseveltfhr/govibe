@@ -320,6 +320,9 @@ class CommandesDomaine
             'taux_change' => $taux,
             'montant_converti' => $taux ? round((float) $commande->montant_ttc * $taux, 2) : null,
             'devise_convertie' => $taux && $commande->devise !== 'HTG' ? 'HTG' : null,
+            'paiement_id' => $commande->paiement_id,
+            'marque' => $commande->marque,
+            'langue' => $commande->langue,
         ]);
 
         InvoiceItem::create([
@@ -338,22 +341,13 @@ class CommandesDomaine
         PasserellePaiement $passerelle,
         UploadedFile $fichier,
     ): PreuvePaiement {
-        return PreuvePaiement::create([
-            'reference' => PreuvePaiement::genererReference(),
-            'nom' => $commande->nom_complet,
-            'telephone' => $commande->whatsapp,
-            'email' => $commande->email,
-            'moyen' => $passerelle->code,
-            'moyen_nom' => $passerelle->nom,
-            'montant' => $commande->montant_a_payer,
-            'devise' => $commande->devise_paiement,
-            'motif' => mb_substr("Commande {$commande->reference} — {$commande->nom}", 0, 200),
-            // Disque privé : lisible par l'ERP seulement.
-            'fichier' => $fichier->store('preuves-paiement'),
-            'fichier_nom_origine' => $fichier->getClientOriginalName(),
-            'fichier_taille' => $fichier->getSize(),
-            'fichier_mime' => $fichier->getMimeType(),
-            'ip' => $commande->ip,
-        ]);
+        return PreuvePaiement::recevoir($fichier, $passerelle,
+            ['montant' => (float) $commande->montant_a_payer, 'devise' => $commande->devise_paiement], [
+                'nom' => $commande->nom_complet,
+                'telephone' => $commande->whatsapp,
+                'email' => $commande->email,
+                'motif' => mb_substr("Commande {$commande->reference} — {$commande->nom}", 0, 200),
+                'ip' => $commande->ip,
+            ]);
     }
 }

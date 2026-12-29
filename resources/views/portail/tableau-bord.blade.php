@@ -72,9 +72,9 @@
         <tbody>
           @foreach ($factures as $f)
             <tr>
-              <td><strong>{{ $f->reference }}</strong></td>
+              <td><a href="{{ route('portail.factures.show', $f->reference) }}"><strong>{{ $f->reference }}</strong></a></td>
               <td>{{ $f->issued_date?->format('d/m/Y') ?? '—' }}</td>
-              <td>{{ ucfirst((string) $f->status) }}</td>
+              <td>{{ \App\Models\Invoice::statutsClient()[$f->status] ?? $f->status }}</td>
               <td class="num">{{ number_format((float) $f->total, 2, ',', ' ') }} {{ $f->devise }}</td>
             </tr>
           @endforeach

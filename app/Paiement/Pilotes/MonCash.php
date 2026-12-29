@@ -26,6 +26,9 @@ use Illuminate\Support\Facades\Log;
  */
 class MonCash implements PiloteApi
 {
+    /** Une lecture se refait plus tard : elle ne retient pas la page du client. */
+    private const DELAI_LECTURE = 6;
+
     public static function cle(): string
     {
         return 'moncash';
@@ -90,7 +93,7 @@ class MonCash implements PiloteApi
 
     public function verifier(Paiement $paiement, PasserellePaiement $passerelle): ResultatVerification
     {
-        $jeton = $this->jetonAcces($passerelle);
+        $jeton = $this->jetonAcces($passerelle, self::DELAI_LECTURE);
 
         if (! $jeton) {
             return ResultatVerification::enAttente(['erreur' => 'jeton indisponible']);
@@ -99,7 +102,7 @@ class MonCash implements PiloteApi
         try {
             $reponse = Http::withToken($jeton)
                 ->acceptJson()
-                ->timeout(20)
+                ->timeout(self::DELAI_LECTURE)
                 ->post($this->base($passerelle).'/Api/v1/RetrieveOrderPayment', [
                     'orderId' => $paiement->reference,
                 ]);
@@ -114,6 +117,10 @@ class MonCash implements PiloteApi
             ?? data_get($corps, 'payment.reference');
         $message = strtolower((string) data_get($corps, 'payment.message', ''));
         $montant = data_get($corps, 'payment.cost');
+
+        if ($reponse->serverError()) {
+            return ResultatVerification::enAttente(['erreur' => 'MonCash en panne']);
+        }
 
         if (! $reponse->successful()) {
             return ResultatVerification::enAttente($this->nettoyer($corps));
@@ -144,7 +151,7 @@ class MonCash implements PiloteApi
         ), '/');
     }
 
-    private function jetonAcces(PasserellePaiement $passerelle): ?string
+    private function jetonAcces(PasserellePaiement $passerelle, int $delai = 20): ?string
     {
         $config = $passerelle->identifiants ?? [];
         $id = $config['client_id'] ?? null;
@@ -158,7 +165,7 @@ class MonCash implements PiloteApi
             $reponse = Http::asForm()
                 ->withBasicAuth($id, $secret)
                 ->acceptJson()
-                ->timeout(20)
+                ->timeout($delai)
                 ->post($this->base($passerelle).'/Api/oauth/token', [
                     'scope' => 'read,write',
                     'grant_type' => 'client_credentials',

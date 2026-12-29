@@ -6,17 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Models\Abonnement;
 use App\Models\Booking;
 use App\Models\CommandeAbonnement;
-use App\Models\CommandeDomaine;
 use App\Models\DemandeAgentIa;
 use App\Models\Domaine;
 use App\Models\InscriptionSession;
-use App\Models\Invoice;
+use App\Services\Factures\FacturesClient;
 use App\Support\Marque;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 
 class TableauBordController extends Controller
 {
+    public function __construct(private FacturesClient $factures) {}
+
     /**
      * Le portail GOVIBE rassemble toutes les unités d'affaires. Celui de
      * VOADIX ne montre que ce que VOADIX vend : ailleurs, le client n'a pas à
@@ -26,16 +25,16 @@ class TableauBordController extends Controller
     {
         $compte = auth('client')->user();
         $clientId = $compte->client_id;
-        $factures = $this->facturesDe($clientId)->latest('issued_date')->take(5)->get();
+        $factures = $this->factures->pour($clientId)->latest('issued_date')->take(5)->get();
 
         return view(Marque::courante()->vue('portail.tableau-bord'), [
             'compte' => $compte,
             'client' => $compte->client,
             'factures' => $factures,
-            'objets' => $this->objets($factures),
+            'objets' => $this->factures->objets($factures),
             // Un total par devise : additionner des gourdes et des dollars
             // donnerait un montant que personne ne doit.
-            'aRegler' => $this->facturesDe($clientId)->whereIn('status', ['sent', 'overdue'])
+            'aRegler' => $this->factures->pour($clientId)->whereIn('status', ['sent', 'overdue'])
                 ->selectRaw('devise, SUM(total) as somme')->groupBy('devise')->orderBy('devise')->pluck('somme', 'devise'),
             'services' => $this->servicesDuClient($clientId),
             'aRenouveler' => Domaine::geres()->where('client_id', $clientId)
@@ -56,41 +55,13 @@ class TableauBordController extends Controller
     public function factures()
     {
         $compte = auth('client')->user();
-        $factures = $this->facturesDe($compte->client_id)->latest('issued_date')->paginate(20);
+        $factures = $this->factures->pour($compte->client_id)->latest('issued_date')->paginate(20);
 
         return view(Marque::courante()->vue('portail.factures'), [
             'compte' => $compte,
             'factures' => $factures,
-            'objets' => $this->objets($factures->getCollection()),
+            'objets' => $this->factures->objets($factures->getCollection()),
         ]);
-    }
-
-    private function facturesDe(int $clientId): Builder
-    {
-        $marque = Marque::courante();
-
-        return Invoice::where('client_id', $clientId)
-            // Un brouillon n'est pas encore une facture.
-            ->where('status', '!=', 'draft')
-            ->when($marque->estVoadix(), fn ($q) => $q->where(fn ($w) => $w
-                ->whereHas('abonnement', fn ($a) => $a->whereIn('service', $marque->services()))
-                ->orWhereIn('id', CommandeDomaine::where('client_id', $clientId)->whereNotNull('invoice_id')->select('invoice_id'))));
-    }
-
-    /**
-     * Ce que chaque facture règle : une référence seule ne dit rien au client.
-     *
-     * @param  Collection<int, Invoice>  $factures
-     * @return array<int, string>
-     */
-    private function objets(Collection $factures): array
-    {
-        $langue = Marque::courante()->langue;
-        $domaines = CommandeDomaine::whereIn('invoice_id', $factures->pluck('id'))->pluck('nom', 'invoice_id');
-
-        return $factures->load('abonnement.plan')->mapWithKeys(fn ($f) => [$f->id => $domaines[$f->id]
-            ?? $f->abonnement?->plan?->traduit('nom', $langue)
-            ?? $f->abonnement?->plan_nom])->filter()->all();
     }
 
     /**

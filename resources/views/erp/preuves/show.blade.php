@@ -91,6 +91,11 @@
             <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-700">
                 <span class="font-semibold text-gray-800 dark:text-gray-100">Décision</span>
             </div>
+            @if ($paiement = $preuve->paiementADecider())
+                <div class="p-5 pb-0 text-sm">
+                    <a href="{{ route('erp.transactions.show', $paiement) }}" class="btn-primary w-full text-sm block text-center">Valider ou rejeter le paiement</a>
+                </div>
+            @endif
             <form method="POST" action="{{ route('erp.preuves.statut', $preuve) }}" class="p-5 space-y-3">
                 @csrf @method('PATCH')
 

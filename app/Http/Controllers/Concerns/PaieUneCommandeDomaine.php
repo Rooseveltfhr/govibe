@@ -23,10 +23,10 @@ trait PaieUneCommandeDomaine
         return is_string($valeur) ? trim(mb_substr($valeur, 0, $max)) : '';
     }
 
-    private function reglesPaiement(TarifPasserelle $tarifs, float $montant, string $devise): array
+    private function reglesPaiement(TarifPasserelle $tarifs, float $montant, string $devise, ?array $gele = null): array
     {
         // Seules les passerelles réellement proposables sont acceptées.
-        $modes = collect($tarifs->passerellesPour($montant, $devise))
+        $modes = collect($tarifs->passerellesPour($montant, $devise, $gele))
             ->mapWithKeys(fn ($m) => [$m['passerelle']->code => $m['passerelle']->mode]);
 
         return [

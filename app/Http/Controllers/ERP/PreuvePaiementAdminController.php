@@ -63,6 +63,11 @@ class PreuvePaiementAdminController extends Controller
             'commentaire_admin' => 'nullable|string|max:2000',
         ]);
 
+        if ($valide['statut'] !== $preuve->statut && $paiement = $preuve->paiementADecider()) {
+            return redirect()->route('erp.transactions.show', $paiement)
+                ->with('error', 'Cette preuve règle une facture : validez ou rejetez le paiement ici.');
+        }
+
         $preuve->update([
             'statut' => $valide['statut'],
             'commentaire_admin' => $valide['commentaire_admin'] ?? $preuve->commentaire_admin,
@@ -75,6 +80,10 @@ class PreuvePaiementAdminController extends Controller
 
     public function destroy(PreuvePaiement $preuve)
     {
+        if ($preuve->paiementADecider()) {
+            return back()->with('error', 'Cette preuve règle une facture : décidez d\'abord du paiement.');
+        }
+
         // Le fichier part avec la fiche : une capture orpheline sur le disque
         // resterait lisible sans que rien ne la référence.
         if ($preuve->fichier && Storage::exists($preuve->fichier)) {

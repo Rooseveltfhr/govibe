@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
 class PreuvePaiement extends Model
@@ -30,6 +32,41 @@ class PreuvePaiement extends Model
         } while (static::where('reference', $reference)->exists());
 
         return $reference;
+    }
+
+    /**
+     * Enregistre la capture envoyée par un client, sur le disque privé : elle
+     * porte des identifiants de compte et n'est lisible que par l'ERP.
+     *
+     * @param  array{montant: float, devise: string}  $reglement
+     * @param  array<string, ?string>  $client
+     */
+    public static function recevoir(UploadedFile $fichier, PasserellePaiement $passerelle, array $reglement, array $client): self
+    {
+        return static::create($client + [
+            'reference' => static::genererReference(),
+            'moyen' => $passerelle->code,
+            'moyen_nom' => $passerelle->nom,
+            'montant' => $reglement['montant'],
+            'devise' => $reglement['devise'],
+            'fichier' => $fichier->store('preuves-paiement'),
+            'fichier_nom_origine' => $fichier->getClientOriginalName(),
+            'fichier_taille' => $fichier->getSize(),
+            'fichier_mime' => $fichier->getMimeType(),
+        ]);
+    }
+
+    /** Le paiement que cette capture appuie, s'il y en a un. */
+    public function paiement(): HasOne
+    {
+        return $this->hasOne(Paiement::class, 'preuve_paiement_id');
+    }
+
+    /** La facture se décide sur le paiement ; la capture n'en est que la pièce. */
+    public function paiementADecider(): ?Paiement
+    {
+        return $this->paiement?->payable instanceof Invoice && ! $this->paiement->estFige() && $this->paiement->statut !== 'echoue'
+            ? $this->paiement : null;
     }
 
     public static function statuts(): array

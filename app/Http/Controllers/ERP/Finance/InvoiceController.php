@@ -7,7 +7,10 @@ use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\Project;
 use App\Models\Service;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\AbonnementService;
+use App\Services\Factures\AlerteFacture;
+use App\Services\Factures\FacturePdf;
+use App\Support\Marque;
 use Illuminate\Http\Request;
 
 class InvoiceController extends Controller
@@ -87,27 +90,55 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice)
     {
-        $invoice->load(['client','project','items','payments']);
+        $invoice->load(['client','project','items','payments','paiements']);
         return view('erp.invoices.show', compact('invoice'));
     }
 
     public function destroy(Invoice $invoice)
     {
+        // Effacée, elle laisserait un encaissement que plus rien n'explique.
+        if ($invoice->status === 'paid' || $invoice->paiements()->whereNotIn('statut', ['echoue', 'expire', 'annule'])->exists()) {
+            return back()->with('error', 'Cette facture porte un paiement : elle ne peut pas être supprimée.');
+        }
+
         $invoice->items()->delete();
         $invoice->delete();
         return redirect()->route('erp.invoices.index')->with('success', 'Facture supprimée.');
     }
 
-    public function pdf(Invoice $invoice)
+    public function pdf(Invoice $invoice, FacturePdf $pdf)
     {
-        $invoice->load(['client','items']);
-        $pdf = Pdf::loadView('erp.invoices.pdf', compact('invoice'));
-        return $pdf->download('facture-' . $invoice->reference . '.pdf');
+        return $pdf->telecharger($invoice, Marque::de($invoice));
     }
 
-    public function markPaid(Invoice $invoice)
+    /** Le brouillon devient une facture : le client la voit, la reçoit et peut la payer. */
+    public function envoyer(Invoice $invoice, AlerteFacture $alertes)
     {
-        $invoice->update(['status' => 'paid', 'paid_at' => now()]);
+        if ($invoice->status !== 'draft') {
+            return back()->with('error', 'Cette facture a déjà été envoyée.');
+        }
+
+        $invoice->update(['status' => 'sent']);
+        $alertes->emise($invoice);
+
+        return back()->with('success', $invoice->client?->email
+            ? 'Facture envoyée au client.'
+            : 'Facture émise. Ce client n\'a pas d\'adresse e-mail : prévenez-le vous-même.');
+    }
+
+    public function markPaid(Invoice $invoice, AbonnementService $abonnements)
+    {
+        if ($invoice->status === 'cancelled') {
+            return back()->with('error', 'Une facture annulée ne se règle pas.');
+        }
+
+        // Encaisser ici laisserait le vrai paiement passer pour un trop-perçu.
+        if ($attente = $invoice->paiements()->where('statut', 'verification')->first()) {
+            return redirect()->route('erp.transactions.show', $attente)
+                ->with('error', 'Le client a déjà envoyé ce paiement : validez-le ici, la facture suivra.');
+        }
+
+        $abonnements->encaisser($invoice);
         return back()->with('success', 'Facture marquée comme payée.');
     }
 }

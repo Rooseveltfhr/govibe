@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Paiement\PaiementConstate;
+use App\Services\AbonnementService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -31,7 +32,7 @@ class CommandeAbonnement extends Model implements PaiementConstate
         'domaine', 'domaine_origine', 'duree_annees', 'besoins', 'details',
         'passerelle_id', 'passerelle_nom', 'mode_paiement',
         'paiement_id', 'preuve_paiement_id',
-        'statut', 'abonnement_id', 'notes_internes', 'traitee_par', 'traitee_le', 'ip',
+        'statut', 'abonnement_id', 'notes_internes', 'traitee_par', 'traitee_le', 'payee_le', 'ip',
         'marque', 'langue',
     ];
 
@@ -44,7 +45,19 @@ class CommandeAbonnement extends Model implements PaiementConstate
         'duree_annees' => 'integer',
         'details' => 'array',
         'traitee_le' => 'datetime',
+        'payee_le' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // La trace du règlement survit aux étapes suivantes, qu'il vienne d'une
+        // passerelle ou d'un agent qui l'a constaté.
+        static::saving(function (self $c) {
+            if ($c->statut === 'paiement_recu') {
+                $c->payee_le ??= now();
+            }
+        });
+    }
 
     public function uniqueIds(): array
     {
@@ -221,9 +234,19 @@ class CommandeAbonnement extends Model implements PaiementConstate
      */
     public function paiementReussi(Paiement $paiement): void
     {
+        if ($this->statut === 'annulee') {
+            return;
+        }
+
+        $this->forceFill(['payee_le' => $this->payee_le ?? now()])->save();
+
+        if ($this->estActivee()) {
+            app(AbonnementService::class)->constaterCommandeReglee($this, $paiement);
+        }
+
         // Une commande déjà livrée ne revient pas en arrière : un retour de
         // passerelle rejoué ne doit pas effacer le travail fait depuis.
-        if (in_array($this->statut, ['en_traitement', 'livree', 'annulee'], true)) {
+        if (in_array($this->statut, ['en_traitement', 'livree'], true)) {
             return;
         }
 

@@ -302,6 +302,7 @@ Route::prefix('erp')->name('erp.')->group(function () {
             Route::get('/{invoice}', [InvoiceController::class, 'show'])->name('show');
             Route::delete('/{invoice}', [InvoiceController::class, 'destroy'])->name('destroy');
             Route::get('/{invoice}/pdf', [InvoiceController::class, 'pdf'])->name('pdf');
+            Route::patch('/{invoice}/envoyer', [InvoiceController::class, 'envoyer'])->name('envoyer');
             Route::patch('/{invoice}/mark-paid', [InvoiceController::class, 'markPaid'])->name('mark-paid');
         });
 

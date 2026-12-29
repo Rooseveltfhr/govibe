@@ -303,7 +303,7 @@ class ReportController extends Controller
             'totalRevenue'        => $this->safeSum(fn () => Invoice::where('status', 'paid')->whereYear('created_at', $year)->sum('total')),
             'totalClients'        => $this->safeCount(fn () => Client::count()),
             'totalProjects'       => $this->safeCount(fn () => Project::count()),
-            'pendingInvoices'     => $this->safeCount(fn () => Invoice::where('status', 'sent')->count()),
+            'pendingInvoices'     => $this->safeCount(fn () => Invoice::whereIn('status', ['sent', 'overdue'])->count()),
             'totalFormations'     => $this->safeCount(fn () => Formation::whereYear('date_debut', $year)->count()),
             'totalInscriptions'   => $this->safeCount(fn () => Inscription::whereYear('created_at', $year)->count()),
             'bootcampTotal'       => $this->safeCount(fn () => BootcampRegistration::count()),

@@ -119,7 +119,7 @@
                         <p class="text-xs text-gray-400">{{ $inv->issued_date?->format('d/m/Y') }}</p>
                     </div>
                     <div class="flex items-center gap-3">
-                        <span class="font-bold text-gray-800 dark:text-white text-sm">HTG {{ number_format($inv->total,2) }}</span>
+                        <span class="font-bold text-gray-800 dark:text-white text-sm">{{ number_format($inv->total,2) }} {{ $inv->devise }}</span>
                         <span class="badge text-xs {{ $inv->status==='paid'?'status-active':($inv->status==='overdue'?'status-inactive':'status-pending') }}">{{ $inv->status }}</span>
                     </div>
                 </div>
