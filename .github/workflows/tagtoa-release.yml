@@ -1,0 +1,88 @@
+name: TAGTOA release
+
+# Fabrique le paquet de déploiement et le PUBLIE comme « release » GitHub, que les serveurs viennent chercher
+# (tagtoa-deploy, côté serveur). Rien ici ne se connecte aux serveurs : GitHub ne peut plus joindre le VPS en SSH.
+#
+#   SANDBOX    : push sur la branche « sandbox », OU lancement manuel (Actions → TAGTOA release → Run workflow)
+#                sur N'IMPORTE quelle branche → pré-version « sandbox-<sha> » (le sandbox la prend tout seul).
+#   PRODUCTION : une étiquette « vX.Y.Z » créée sur `main`. Créer l'étiquette = donner le feu vert : personne
+#                d'autre (ni Claude) ne le fait sans l'accord explicite du propriétaire.
+on:
+  push:
+    branches: [sandbox]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tagtoa-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: TAGTOA release — paquet + publication
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Nom de la release, et garde-fou « production = main »
+        id: v
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="$GITHUB_REF_NAME"; KIND=production
+            # Une étiquette de production ne peut venir que de main : jamais d'une branche de travail.
+            git fetch origin main --quiet
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+              || { echo "::error::$VERSION n'est pas sur main : refus de publier en production."; exit 1; }
+          else
+            VERSION="sandbox-$(git rev-parse --short=7 "$GITHUB_SHA")"; KIND=sandbox
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "kind=$KIND" >> "$GITHUB_OUTPUT"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+          extensions: sqlite3, pdo_sqlite, zip
+
+      - name: Construire le paquet
+        run: TAGTOA_VERSION="${{ steps.v.outputs.version }}" tools/build-tagtoa-bundle.sh dist
+
+      - name: Test de fumée (dézip → migrate → HTTP)
+        run: tools/smoke-tagtoa-bundle.sh dist/tagtoa-bundle.zip
+
+      - name: Test du déploiement (installation, mise à jour, retour arrière)
+        run: tools/test-deploy.sh dist/tagtoa-bundle.zip
+
+      - name: Publier la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          V="${{ steps.v.outputs.version }}"
+          if [ "${{ steps.v.outputs.kind }}" = production ]; then
+            gh release create "$V" dist/tagtoa-bundle.zip dist/tagtoa-bundle.zip.sha256 \
+              --title "TAGTOA $V" --notes "Production — commit $GITHUB_SHA" --verify-tag
+          else
+            # --target : la pré-version pointe sur le commit construit (la branche peut avoir avancé depuis).
+            gh release delete "$V" --cleanup-tag --yes 2>/dev/null || true
+            gh release create "$V" dist/tagtoa-bundle.zip dist/tagtoa-bundle.zip.sha256 \
+              --prerelease --target "$GITHUB_SHA" --title "TAGTOA $V (sandbox)" --notes "Sandbox — commit $GITHUB_SHA"
+          fi
+
+      - name: Ménage des anciennes pré-versions sandbox (on garde les 10 dernières)
+        if: steps.v.outputs.kind == 'sandbox'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --limit 100 --json tagName,isPrerelease,createdAt \
+            --jq '[.[] | select(.isPrerelease and (.tagName|startswith("sandbox-")))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' \
+            | while read -r t; do [ -n "$t" ] && gh release delete "$t" --cleanup-tag --yes; done

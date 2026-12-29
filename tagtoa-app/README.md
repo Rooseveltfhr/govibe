@@ -22,6 +22,10 @@ La CI (`.github/workflows/tagtoa-app.yml`) fait les deux sur chaque PR et publie
 (onglet *Actions* → l'exécution → *Artifacts* → `tagtoa-bundle`).
 
 ## Installer sur DirectAdmin (première fois)
+> **Procédure recommandée : `deploy/README.md`** — deux sites (sandbox + production), mises à jour sans interruption,
+> sauvegarde avant migration et retour arrière en une commande (`tagtoa-deploy`). Ce qui suit est l'installation
+> **manuelle** (dépannage, ou si le terminal est inaccessible) : elle n'a ni bascule atomique ni retour arrière.
+
 Le zip contient deux dossiers qui vont **côte à côte** dans le dossier du domaine :
 
 ```
@@ -48,6 +52,7 @@ donc intacts), puis `php artisan migrate --force && php artisan config:cache && 
 
 **Planificateur** (réconciliation des paiements, sauvegardes) : cron DirectAdmin chaque minute →
 `cd /home/admin/domains/tagtoa.com/tagtoa-app && php artisan schedule:run >> /dev/null 2>&1`
+(avec `tagtoa-deploy` : `cd /home/admin/domains/tagtoa.com/current/tagtoa-app && php artisan schedule:run` — le lien `current` suit la version active.)
 
 ## Sécurité
 - `.env` et le code sont hors de `public_html` ; le zip ne contient jamais de secret (la fabrication échoue sinon).

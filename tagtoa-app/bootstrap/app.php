@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\MultiTenant;
+use App\Http\Middleware\SandboxGate;
 use App\Http\Middleware\ValidUser;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +22,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // l'adresse IP et le schéma https viennent des en-têtes X-Forwarded-*.
         // Configurable : TRUSTED_PROXIES=* n'est PAS le défaut.
         $middleware->trustProxies(at: env('TRUSTED_PROXIES') ? explode(',', env('TRUSTED_PROXIES')) : null);
+
+        // Sandbox (APP_ENV=staging) : mot de passe + noindex. Sans effet ailleurs. En tête de pile : rien ne passe avant.
+        $middleware->prepend(SandboxGate::class);
 
         // Les noms que les routes du module utilisent (hérités de l'ancien hôte).
         $middleware->alias([

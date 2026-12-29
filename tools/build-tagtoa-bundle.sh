@@ -8,7 +8,8 @@
 # Le paquet est COMPLET (vendor inclus) : le serveur n'a besoin ni de Composer ni
 # d'accès à Packagist pour le recevoir.
 #
-# Usage : tools/build-tagtoa-bundle.sh [dossier-de-sortie]
+# Usage : [TAGTOA_VERSION=v1.2.3] tools/build-tagtoa-bundle.sh [dossier-de-sortie]
+#   TAGTOA_VERSION nomme la release (sandbox-<sha>, vX.Y.Z) ; sans elle : dev-<sha>-<horodatage>.
 set -euo pipefail
 
 RACINE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,6 +27,12 @@ tar -C "$RACINE/tagtoa-app" \
   --exclude='./storage/framework/sessions/*' --exclude='./storage/framework/views/*' -cf - . \
   | tar -C "$SCENE/tagtoa-app" -xf -
 tar -C "$RACINE/Modules/Tagtoa" --exclude=./vendor --exclude=./tests -cf - . | tar -C "$SCENE/Modules/Tagtoa" -xf -
+
+# Identité de la release : lue par tagtoa-deploy (nom du dossier de release) et visible par le support.
+COMMIT="$(git -C "$RACINE" rev-parse --short=12 HEAD 2>/dev/null || echo inconnu)"
+VERSION="${TAGTOA_VERSION:-dev-$COMMIT-$(date -u +%Y%m%d%H%M%S)}"
+case "$VERSION" in *[!A-Za-z0-9._-]*|"") echo "ERREUR : TAGTOA_VERSION invalide (lettres, chiffres, . _ - seulement)."; exit 1;; esac
+printf 'version=%s\ncommit=%s\nbuilt_at=%s\n' "$VERSION" "$COMMIT" "$(date -u +%FT%TZ)" > "$SCENE/tagtoa-app/RELEASE"
 
 echo "→ 2/5 Installation de la production (sans outils de développement)"
 cd "$SCENE/tagtoa-app"

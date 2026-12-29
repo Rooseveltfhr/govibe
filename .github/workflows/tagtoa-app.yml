@@ -5,9 +5,9 @@ name: TAGTOA app
 on:
   push:
     branches: ["**"]
-    paths: ["tagtoa-app/**", "Modules/Tagtoa/**", "tools/*tagtoa-bundle*", ".github/workflows/tagtoa-app.yml"]
+    paths: ["tagtoa-app/**", "Modules/Tagtoa/**", "tools/*tagtoa-bundle*", "tools/test-deploy.sh", ".github/workflows/tagtoa-app.yml", ".github/workflows/tagtoa-release.yml"]
   pull_request:
-    paths: ["tagtoa-app/**", "Modules/Tagtoa/**", "tools/*tagtoa-bundle*", ".github/workflows/tagtoa-app.yml"]
+    paths: ["tagtoa-app/**", "Modules/Tagtoa/**", "tools/*tagtoa-bundle*", "tools/test-deploy.sh", ".github/workflows/tagtoa-app.yml", ".github/workflows/tagtoa-release.yml"]
 
 jobs:
   app-tests:
@@ -63,6 +63,8 @@ jobs:
         run: tools/build-tagtoa-bundle.sh dist
       - name: Test de fumée (dézip → migrate → HTTP)
         run: tools/smoke-tagtoa-bundle.sh dist/tagtoa-bundle.zip
+      - name: Test du déploiement (installation, mise à jour, migration échouée, retour arrière)
+        run: tools/test-deploy.sh dist/tagtoa-bundle.zip
       - name: Publier le zip
         uses: actions/upload-artifact@v4
         with:
