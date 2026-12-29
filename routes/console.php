@@ -21,6 +21,9 @@ Schedule::command('abonnements:facturer')
 // réclame pas.
 Schedule::command('factures:relire-paiements')->everyTenMinutes()->withoutOverlapping(30);
 
+// Hébergement : création des comptes payés, suspension et réouverture.
+Schedule::command('hebergement:traiter')->everyMinute()->withoutOverlapping(30);
+
 // Noms de domaine. « traiter » est le filet de la file d'attente : une commande
 // payée est exécutée même si le worker est tombé.
 Schedule::command('domaines:traiter')->everyFiveMinutes()->withoutOverlapping(30);

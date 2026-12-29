@@ -7,6 +7,7 @@
 
 use App\Http\Controllers\CommandeAbonnementController;
 use App\Http\Controllers\DomaineController;
+use App\Http\Controllers\HebergementController;
 use App\Http\Controllers\VoadixController;
 use App\Http\Middleware\ActiverVoadix;
 use Illuminate\Support\Facades\Route;
@@ -41,6 +42,9 @@ Route::domain($domaine)->group(function () {
                 Route::get('/order/{plan}', [CommandeAbonnementController::class, 'commande'])->name('abonnements.commande');
                 Route::post('/order/{plan}', [CommandeAbonnementController::class, 'store'])
                     ->middleware('throttle:10,10,abonnements-commande')->name('abonnements.store');
+
+                Route::get('/hosting-access/{jeton}', [HebergementController::class, 'acces'])
+                    ->middleware('throttle:20,1,hebergement-acces')->where('jeton', '[A-Za-z0-9]{48}')->name('hebergement.acces');
 
                 Route::prefix('account')->name('portail.')->group(fn () => (require __DIR__.'/portail.php')([
                     'connexion' => 'login', 'inscription' => 'register', 'deconnexion' => 'logout',

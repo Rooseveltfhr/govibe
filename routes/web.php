@@ -28,6 +28,7 @@ use App\Http\Controllers\ERP\ERPAuthController;
 use App\Http\Controllers\ERP\EvenementAdminController;
 use App\Http\Controllers\ERP\FicheTechniqueAdminController;
 use App\Http\Controllers\ERP\Finance\InvoiceController;
+use App\Http\Controllers\ERP\HebergementAdminController;
 use App\Http\Controllers\ERP\HR\HRController;
 use App\Http\Controllers\ERP\InscriptionSessionController;
 use App\Http\Controllers\ERP\Inventory\InventoryController;
@@ -42,6 +43,7 @@ use App\Http\Controllers\ERP\ReservationLandryController;
 use App\Http\Controllers\ERP\Services\ServiceController;
 use App\Http\Controllers\EvenementController;
 use App\Http\Controllers\FicheTechniqueController;
+use App\Http\Controllers\HebergementController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InscriptionController;
 use App\Http\Controllers\LandryController;
@@ -151,6 +153,10 @@ Route::get('/domaines/commande', [DomaineController::class, 'commande'])->name('
 Route::post('/domaines/commande', [DomaineController::class, 'store'])
     ->middleware('throttle:10,10,domaines-commande')->name('domaines.store');
 Route::get('/domaines/merci', [DomaineController::class, 'merci'])->name('domaines.merci');
+
+// Accès d'un hébergement neuf : le lien secret du courriel.
+Route::get('/hebergement/acces/{jeton}', [HebergementController::class, 'acces'])
+    ->middleware('throttle:20,1,hebergement-acces')->where('jeton', '[A-Za-z0-9]{48}')->name('hebergement.acces');
 
 // Enquête sur les besoins des entreprises haïtiennes. Adresse courte, à
 // diffuser : /enquete. La langue vit dans l'adresse (?lang=ht) pour qu'un lien
@@ -451,6 +457,17 @@ Route::prefix('erp')->name('erp.')->group(function () {
             Route::post('/commandes/{commande}/relancer', [DomaineAdminController::class, 'relancer'])->name('relancer');
             Route::post('/commandes/{commande}/rattacher', [DomaineAdminController::class, 'rattacher'])->name('rattacher');
             Route::post('/commandes/{commande}/annuler', [DomaineAdminController::class, 'annuler'])->name('annuler');
+        });
+
+        // ── Hébergement automatique ───────────────────────
+        Route::prefix('hebergement')->name('hebergement.')->group(function () {
+            Route::get('/', [HebergementAdminController::class, 'index'])->name('index');
+            Route::post('/serveurs', [HebergementAdminController::class, 'enregistrer'])->name('serveurs.store');
+            Route::put('/serveurs/{serveur}', [HebergementAdminController::class, 'enregistrer'])->name('serveurs.update');
+            Route::post('/serveurs/{serveur}/tester', [HebergementAdminController::class, 'tester'])->name('serveurs.tester');
+            Route::post('/abonnements/{abonnement}', [HebergementAdminController::class, 'creer'])->name('creer');
+            Route::post('/comptes/{compte}/relancer', [HebergementAdminController::class, 'relancer'])->name('relancer');
+            Route::post('/comptes/{compte}/annuler', [HebergementAdminController::class, 'annuler'])->name('annuler');
         });
 
         // ── Abonnements et catalogue de plans ─────────────

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BusinessUnit;
 use App\Models\Client;
 use App\Models\CommandeDomaine;
+use App\Models\CompteHebergement;
 use App\Models\Domaine;
 use App\Models\Inscription;
 use App\Services\NotificationService;
@@ -112,6 +113,14 @@ class ClientController extends Controller
             || CommandeDomaine::engagees()->where('client_id', $client->id)->exists()) {
             return redirect()->route('erp.crm.clients.index')
                 ->with('error', "{$client->name} a des noms de domaine ou une commande de domaine réglée : la fiche ne peut pas être supprimée.");
+        }
+
+        // Le site resterait en ligne, sans titulaire et sans facture.
+        if (CompteHebergement::where('statut', '!=', 'annule')->where(fn ($q) => $q
+            ->whereHas('abonnement', fn ($a) => $a->where('client_id', $client->id))
+            ->orWhereHas('commande', fn ($c) => $c->where('client_id', $client->id)))->exists()) {
+            return redirect()->route('erp.crm.clients.index')
+                ->with('error', "{$client->name} a un hébergement : la fiche ne peut pas être supprimée.");
         }
 
         $client->delete();

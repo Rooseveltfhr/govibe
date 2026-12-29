@@ -179,6 +179,10 @@
                 <span class="font-semibold text-gray-800 dark:text-gray-100">Mise en service</span>
             </div>
             <div class="p-5 text-sm">
+                @if ($heb = $commande->compteHebergement)
+                    <p class="text-gray-700 dark:text-gray-200 mb-3">Hébergement automatique de {{ $heb->domaine ?: 'domaine à préciser' }} :
+                        <a href="{{ route('erp.hebergement.index') }}" class="underline">{{ $heb->statut_libelle }}</a></p>
+                @endif
                 @if ($commande->estActivee())
                     <p class="text-gray-500 dark:text-gray-400 mb-3">
                         L'abonnement est ouvert : c'est lui qui facture désormais.

@@ -62,10 +62,11 @@ class PreuvePaiement extends Model
         return $this->hasOne(Paiement::class, 'preuve_paiement_id');
     }
 
-    /** La facture se décide sur le paiement ; la capture n'en est que la pièce. */
+    /** Une facture ou un domaine se décide sur le paiement ; la capture n'en est que la pièce. */
     public function paiementADecider(): ?Paiement
     {
-        return $this->paiement?->payable instanceof Invoice && ! $this->paiement->estFige() && $this->paiement->statut !== 'echoue'
+        return ($this->paiement?->payable instanceof Invoice || $this->paiement?->payable instanceof CommandeDomaine)
+            && ! $this->paiement->estFige() && $this->paiement->statut !== 'echoue'
             ? $this->paiement : null;
     }
 

@@ -223,6 +223,17 @@
                 </span>
             </a>
 
+            @php $hebergementsAverifier = \App\Models\CompteHebergement::where('statut', 'a_verifier')->count(); @endphp
+            <a href="{{ route('erp.hebergement.index') }}" class="sidebar-link {{ request()->routeIs('erp.hebergement.*') ? 'active' : '' }}">
+                <i class="bi bi-hdd-rack-fill icon"></i>
+                <span class="label">
+                    Hébergement
+                    @if ($hebergementsAverifier > 0)
+                        <span class="ml-1 text-[10px] font-bold bg-red-500 text-white rounded-full px-1.5 py-0.5">{{ $hebergementsAverifier }}</span>
+                    @endif
+                </span>
+            </a>
+
             @php $abonnementsImpayes = \App\Models\Abonnement::whereIn('statut', ['en_retard', 'suspendu'])->count(); @endphp
             <a href="{{ route('erp.abonnements.index') }}" class="sidebar-link {{ request()->routeIs('erp.abonnements.*') ? 'active' : '' }}">
                 <i class="bi bi-arrow-repeat icon"></i>

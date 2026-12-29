@@ -397,6 +397,10 @@ class VoadixTest extends TestCase
                 ->assertDontSee('paiement/ethereum.webp', false)->assertDontSee('paiement/jcb.webp', false)->assertDontSee('Banque X');
         }
 
+        // Les cartes d'abord, quel que soit l'ordre de création.
+        $creer('MonCash X', 'lien');
+        $this->assertMatchesRegularExpression('#visa\.webp.*mastercard\.webp.*moncash\.webp#s', $this->get(self::V.'/')->getContent());
+
         foreach (['moncash', 'natcash', 'visa', 'mastercard', 'amex', 'jcb', 'unionpay', 'paypal', 'bitcoin', 'ethereum', 'virement'] as $logo) {
             $this->assertFileExists(public_path("voadix/paiement/$logo.webp"));
         }

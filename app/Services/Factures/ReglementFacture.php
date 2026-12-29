@@ -54,11 +54,13 @@ class ReglementFacture
 
         $commences = $facture->paiements()->where('mode', 'api')->where('statut', 'en_attente')->latest('id')->get();
 
+        $enPanne = [];
+
         foreach ($commences as $paiement) {
-            if (! $this->relire($paiement)) {
-                // En panne pour l'un, en panne pour tous : inutile de faire
-                // attendre le client pour chacun.
-                break;
+            // En panne pour l'un, en panne pour tous ceux de cette passerelle :
+            // inutile de faire attendre le client pour chacun.
+            if (! isset($enPanne[$paiement->passerelle_id]) && ! $this->relire($paiement)) {
+                $enPanne[$paiement->passerelle_id] = true;
             }
         }
 

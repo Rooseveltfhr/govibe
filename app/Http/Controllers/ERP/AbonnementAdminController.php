@@ -163,6 +163,7 @@ class AbonnementAdminController extends Controller
             'devise' => ['required', Rule::in(['USD', 'HTG'])],
             'tca_taux' => 'nullable|numeric|min:0|max:100',
             'quotas' => 'nullable|string|max:2000',
+            'forfait_serveur' => 'nullable|string|max:60',
             'fonctionnalites' => 'nullable|string|max:4000',
             'essai_jours' => 'nullable|integer|min:0|max:365',
             'sur_devis' => 'nullable|boolean',
@@ -186,6 +187,7 @@ class AbonnementAdminController extends Controller
             // Aucune valeur par défaut inventée : ce que l'ERP saisit fait foi.
             'tca_taux' => $valide['tca_taux'] ?? 0,
             'quotas' => $this->lignesCles($valide['quotas'] ?? null),
+            'forfait_serveur' => $valide['forfait_serveur'] ?? null,
             'fonctionnalites' => $this->lignes($valide['fonctionnalites'] ?? null),
             'essai_jours' => $valide['essai_jours'] ?? 0,
             'sur_devis' => (bool) ($valide['sur_devis'] ?? false),

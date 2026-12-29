@@ -13,7 +13,7 @@ class Plan extends Model
         'slug', 'service', 'nom', 'description',
         'prix_mensuel', 'prix_annuel', 'devise', 'tca_taux',
         'quotas', 'fonctionnalites', 'essai_jours', 'sur_devis',
-        'actif', 'mis_en_avant', 'ordre', 'traductions',
+        'actif', 'mis_en_avant', 'ordre', 'traductions', 'forfait_serveur',
     ];
 
     protected $casts = [

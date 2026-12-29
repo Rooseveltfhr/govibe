@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Abonnement;
 use App\Models\Client;
 use App\Models\CommandeAbonnement;
+use App\Models\CompteHebergement;
 use App\Models\EvenementAbonnement;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -126,6 +127,10 @@ class AbonnementService
                 return $commande->abonnement;
             }
 
+            if ($commande->statut === 'annulee') {
+                throw new \DomainException("La commande {$commande->reference} est annulée.");
+            }
+
             // « En cours de mise en service » ne dit pas que l'argent est là : il
             // faut un paiement confirmé, ou un agent qui a constaté le règlement.
             $reglee = $commande->payee_le !== null || $commande->paiement?->estReussi();
@@ -144,6 +149,10 @@ class AbonnementService
                 'traitee_par' => $userId,
                 'traitee_le' => now(),
             ])->save();
+
+            // Sans ce lien, un hébergement ne suivrait jamais l'abonnement.
+            CompteHebergement::where('commande_id', $commande->id)->where('statut', '!=', 'annule')
+                ->whereNull('abonnement_id')->update(['abonnement_id' => $abonnement->id]);
 
             $this->tracer($abonnement, 'commande_activee', null, $abonnement->statut,
                 $userId ? 'agent' : 'systeme', $userId, ['commande' => $commande->reference]);
@@ -185,6 +194,9 @@ class AbonnementService
                 app(ReglementFacture::class)->constater($premiere, $paiement);
             } elseif ($abonnement->date_prochaine_facture?->isSameDay($abonnement->premierePeriode())) {
                 $abonnement->forceFill(['premiere_periode_reglee_par' => $paiement->passerelle_nom ?: $paiement->reference])->save();
+            } else {
+                // Résilié pendant l'essai : cet argent ne règle plus rien.
+                $this->alertes->sansObjet($abonnement, $paiement);
             }
         });
     }
@@ -319,8 +331,9 @@ class AbonnementService
     /**
      * Constate le règlement d'une facture d'abonnement.
      *
-     * Un abonnement en retard redevient actif ; un abonnement suspendu ne se
-     * réactive pas tout seul — c'est une décision d'exploitation.
+     * Un abonnement en retard redevient actif. Un abonnement suspendu ne se
+     * réactive seul que s'il a un hébergement automatique ; pour le reste, c'est
+     * une décision d'exploitation.
      */
     public function encaisser(Invoice $facture, ?Paiement $paiement = null, ?string $moyen = null): void
     {
@@ -343,19 +356,43 @@ class AbonnementService
             $this->alertes->reglee($facture, $paiement);
             $abonnement = $facture->abonnement_id ? Abonnement::find($facture->abonnement_id) : null;
 
-            if ($abonnement?->statut === 'suspendu') {
-                $this->alertes->suspenduRegle($abonnement, $facture);
-            }
-
             // Une facture réglée sur deux ne régularise pas le compte.
             $resteDu = $abonnement && Invoice::where('abonnement_id', $abonnement->id)
                 ->whereIn('status', ['sent', 'overdue'])->whereDate('due_date', '<', today())->exists();
 
-            if ($abonnement?->statut === 'en_retard' && ! $resteDu) {
+            $avant = $abonnement?->statut;
+
+            if (! $resteDu && ($avant === 'en_retard' || ($avant === 'suspendu' && $this->seRouvreSeul($abonnement)))) {
+                $jours = $avant === 'suspendu' ? $this->prolongerApresCoupure($abonnement) : 0;
                 $abonnement->forceFill(['statut' => 'actif'])->save();
-                $this->tracer($abonnement, 'regularisation', 'en_retard', 'actif', 'systeme');
+                $this->tracer($abonnement, 'regularisation', $avant, 'actif', 'systeme', null, $jours ? ['jours_prolonges' => $jours] : []);
+            } elseif ($avant === 'suspendu') {
+                $this->alertes->suspenduRegle($abonnement, $facture);
             }
         });
+    }
+
+    private function seRouvreSeul(Abonnement $abonnement): bool
+    {
+        return $abonnement->suspenduPourImpaye() && $abonnement->compteHebergement()->whereNotNull('cree_le')->exists();
+    }
+
+    /**
+     * Les jours de coupure ne se facturent pas : la période payée est prolongée
+     * d'autant, et la prochaine facture recule avec elle.
+     */
+    private function prolongerApresCoupure(Abonnement $abonnement): int
+    {
+        $jours = (int) $abonnement->derniereSuspension()->created_at->copy()->startOfDay()->diffInDays(today());
+
+        if ($jours > 0) {
+            $abonnement->forceFill([
+                'periode_fin' => $abonnement->periode_fin?->copy()->addDays($jours),
+                'date_prochaine_facture' => $abonnement->date_prochaine_facture?->copy()->addDays($jours),
+            ]);
+        }
+
+        return $jours;
     }
 
     /**

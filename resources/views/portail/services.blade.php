@@ -16,6 +16,7 @@
             {{ $s['unite'] }}@if ($s['detail']) &middot; {{ $s['detail'] }} @endif
             &middot; {{ $s['reference'] }} &middot; {{ $s['date']?->format('d/m/Y') }}
           </small>
+          @if ($h = $s['hebergement'] ?? null)<br><a href="{{ route('portail.services.hebergement', $h) }}" style="font-size:.85rem">Gérer l'hébergement de {{ $h->domaine }}</a>@endif
         </span>
         <span class="pf-etat e-{{ $s['etat'] }}">{{ $s['statut'] }}</span>
       </div>

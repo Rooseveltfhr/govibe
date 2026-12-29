@@ -23,8 +23,8 @@ class RelirePaiementsFactures extends Command
             // Laisse au client le temps de finir.
             ->where('created_at', '<', now()->subMinutes(5))
             ->eachById(function (Paiement $p) use ($reglements, &$enPanne) {
-                if (! isset($enPanne[$p->pilote]) && ! $reglements->relire($p)) {
-                    $enPanne[$p->pilote] = true;
+                if (! isset($enPanne[$p->passerelle_id]) && ! $reglements->relire($p)) {
+                    $enPanne[$p->passerelle_id] = true;
                 }
             }, 100);
 

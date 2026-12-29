@@ -867,6 +867,18 @@ class DomaineTest extends TestCase
         $this->renouveler($d)->assertSessionHasNoErrors();
     }
 
+    public function test_la_preuve_d_un_domaine_ne_se_decide_pas_sans_le_paiement(): void
+    {
+        $this->ouvrirLaVente();
+        $c = $this->commander();
+        $paiement = $c->preuve->paiement;
+        $this->actingAs($this->admin());
+
+        $this->patch(route('erp.preuves.statut', $c->preuve), ['statut' => 'verifiee'])->assertRedirect(route('erp.transactions.show', $paiement));
+        $this->delete(route('erp.preuves.destroy', $c->preuve))->assertSessionHas('error');
+        $this->assertSame('recue', $c->preuve->refresh()->statut);
+    }
+
     public function test_une_preuve_deguisee_en_page_web_ne_s_execute_pas(): void
     {
         $this->ouvrirLaVente();

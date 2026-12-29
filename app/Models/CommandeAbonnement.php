@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Paiement\PaiementConstate;
 use App\Services\AbonnementService;
+use App\Services\Hebergement\ComptesHebergement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 /**
@@ -99,6 +101,11 @@ class CommandeAbonnement extends Model implements PaiementConstate
     public function abonnement(): BelongsTo
     {
         return $this->belongsTo(Abonnement::class);
+    }
+
+    public function compteHebergement(): HasOne
+    {
+        return $this->hasOne(CompteHebergement::class, 'commande_id');
     }
 
     public function agent(): BelongsTo
@@ -228,9 +235,8 @@ class CommandeAbonnement extends Model implements PaiementConstate
      * Le PaiementService appelle ceci quel que soit le chemin suivi : retour du
      * navigateur, notification de la passerelle, approbation d'un agent.
      *
-     * Rien n'est mis en service ici. Encaisser et livrer sont deux décisions :
-     * un paiement reçu sur un nom de domaine déjà pris ne doit pas déclencher
-     * un enregistrement qui échouera.
+     * Encaisser et livrer restent deux étapes : seul un plan relié à un
+     * serveur d'hébergement est préparé ici, et créé ensuite par une tâche.
      */
     public function paiementReussi(Paiement $paiement): void
     {
@@ -251,6 +257,10 @@ class CommandeAbonnement extends Model implements PaiementConstate
         }
 
         $this->forceFill(['statut' => 'paiement_recu'])->save();
+
+        // Ne parle pas au serveur : un hébergement est mis en file, le reste
+        // attend l'équipe. Une panne ici ne doit pas défaire l'encaissement.
+        rescue(fn () => app(ComptesHebergement::class)->preparerCommande($this));
     }
 
     /**

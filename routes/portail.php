@@ -6,6 +6,7 @@
 | adresses changent ; noms, contrôleurs et limites restent les mêmes.
 */
 
+use App\Http\Controllers\HebergementController;
 use App\Http\Controllers\Portail\AuthController;
 use App\Http\Controllers\Portail\DomaineController;
 use App\Http\Controllers\Portail\FactureController;
@@ -46,6 +47,7 @@ return function (array $c): void {
     Route::middleware('client')->group(function () use ($c) {
         Route::get('/', [TableauBordController::class, 'index'])->name('tableau-bord');
         Route::get($c['services'], [TableauBordController::class, 'services'])->name('services');
+        Route::get($c['services'].'/{compte}', [HebergementController::class, 'depuisEspace'])->name('services.hebergement');
         Route::get($c['factures'], [TableauBordController::class, 'factures'])->name('factures');
         Route::prefix($c['factures'].'/{reference}')->where(['reference' => '[A-Za-z0-9\-]+'])->name('factures.')->group(function () {
             Route::get('/', [FactureController::class, 'show'])->middleware('throttle:60,1,portail-facture')->name('show');

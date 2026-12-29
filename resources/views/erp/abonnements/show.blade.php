@@ -101,6 +101,27 @@
     </div>
 
     <div class="flex flex-col gap-5">
+        @php $compte = $abonnement->compteHebergement; @endphp
+        @if ($compte || $abonnement->plan?->forfait_serveur)
+            <div class="content-card">
+                <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-700 font-semibold text-gray-800 dark:text-gray-100">Hébergement</div>
+                <div class="p-5 text-sm space-y-3">
+                    @include('erp.domaines._messages')
+                    @if ($compte)
+                        <p class="text-gray-700 dark:text-gray-200">{{ $compte->domaine }}, identifiant {{ $compte->identifiant }}. @include('erp.domaines._statut', ['statut' => $compte->statut, 'libelle' => $compte->statut_libelle])</p>
+                        <a href="{{ route('erp.hebergement.index') }}" class="btn-secondary w-full text-sm text-center block">Voir les hébergements</a>
+                    @else
+                        <form method="POST" action="{{ route('erp.hebergement.creer', $abonnement) }}" class="space-y-2">
+                            @csrf
+                            <label for="domaine-heb" class="block text-xs text-gray-400">Domaine du site</label>
+                            <input id="domaine-heb" name="domaine" required maxlength="190" value="{{ old('domaine') }}" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200">
+                            <button class="btn-primary w-full text-sm">Créer le compte sur le serveur</button>
+                        </form>
+                    @endif
+                </div>
+            </div>
+        @endif
+
         <div class="content-card">
             <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-700">
                 <span class="font-semibold text-gray-800 dark:text-gray-100">Actions</span>

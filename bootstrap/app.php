@@ -44,7 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Jamais recopiés dans la session après une erreur de formulaire.
-        $exceptions->dontFlash(['mot_de_passe', 'code_transfert']);
+        $exceptions->dontFlash(['mot_de_passe', 'code_transfert', 'cle']);
 
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),

@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\AbonnementService;
 use App\Services\Factures\FacturePdf;
 use App\Services\Factures\FacturesClient;
+use App\Services\Factures\ReglementFacture;
 use App\Services\PaiementService;
 use App\Support\Marque;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -415,6 +416,27 @@ class FactureEnLigneTest extends TestCase
         $this->get(self::V.'/paiement/retour/'.$p->uuid);
         $this->assertSame('verification', $p->refresh()->statut);
         $this->assertNotNull($p->echec_motif);
+    }
+
+    public function test_un_compte_moncash_en_panne_ne_bloque_pas_l_autre(): void
+    {
+        foreach ([1 => 'A', 2 => 'B'] as $passerelle => $nom) {
+            foreach (['x', 'y'] as $essai) {
+                Paiement::create(['reference' => "P-{$nom}{$essai}", 'cle_idempotence' => $nom.$essai, 'payable_type' => (new Invoice)->getMorphClass(), 'payable_id' => 1,
+                    'mode' => 'api', 'pilote' => 'moncash', 'passerelle_nom' => $nom, 'montant' => 1, 'devise' => 'HTG', 'statut' => 'en_attente'])
+                    ->forceFill(['passerelle_id' => PasserellePaiement::query()->skip($passerelle)->value('id'), 'created_at' => now()->subHour()])->save();
+            }
+        }
+
+        $lus = [];
+        $this->mock(ReglementFacture::class)->shouldReceive('relire')->andReturnUsing(function (Paiement $p) use (&$lus) {
+            $lus[] = $p->reference;
+
+            return $p->passerelle_nom === 'B';
+        });
+        $this->artisan('factures:relire-paiements');
+
+        $this->assertSame(['P-Ax', 'P-Bx', 'P-By'], $lus);
     }
 
     public function test_une_tentative_abandonnee_finit_par_expirer(): void

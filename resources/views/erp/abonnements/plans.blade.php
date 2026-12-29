@@ -55,6 +55,7 @@
                             'tca_taux' => $p->tca_taux,
                             'quotas' => collect($p->quotas ?? [])->map(fn ($v, $k) => $k.': '.$v)->implode("\n"),
                             'fonctionnalites' => implode("\n", $p->fonctionnalites ?? []),
+                            'forfait_serveur' => $p->forfait_serveur,
                             'essai_jours' => $p->essai_jours,
                             'sur_devis' => $p->sur_devis,
                             'actif' => $p->actif,
@@ -176,6 +177,11 @@
             </div>
 
             <div>
+                <label for="p_forfait" class="block text-xs text-gray-400 mb-1">Forfait DirectAdmin <span class="text-gray-300">— nom exact du « package ». Seuls les plans d'hébergement web se créent tout seuls ; vide = à la main</span></label>
+                <input name="forfait_serveur" id="p_forfait" maxlength="60" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200">
+            </div>
+
+            <div>
                 <label class="block text-xs text-gray-400 mb-1">Fonctionnalités <span class="text-gray-300">— une par ligne</span></label>
                 <textarea name="fonctionnalites" id="p_fonctions" rows="5" maxlength="4000" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200"></textarea>
             </div>
@@ -243,7 +249,7 @@
 
     var v = {
       nom: '', service: 'site_web', description: '', prix_mensuel: '', prix_annuel: '',
-      devise: 'USD', tca_taux: 0, quotas: '', fonctionnalites: '', essai_jours: 0,
+      devise: 'USD', tca_taux: 0, quotas: '', forfait_serveur: '', fonctionnalites: '', essai_jours: 0,
       sur_devis: false, actif: true, mis_en_avant: false, ordre: 0,
     };
     if (p) { for (var k in v) if (p[k] !== undefined && p[k] !== null) v[k] = p[k]; }
@@ -256,6 +262,7 @@
     document.getElementById('p_devise').value   = v.devise;
     document.getElementById('p_taxe').value     = v.tca_taux;
     document.getElementById('p_quotas').value   = v.quotas;
+    document.getElementById('p_forfait').value  = v.forfait_serveur;
     document.getElementById('p_fonctions').value= v.fonctionnalites;
     ['en', 'es'].forEach(function (l) {
       ['nom', 'description', 'fonctionnalites'].forEach(function (c) {

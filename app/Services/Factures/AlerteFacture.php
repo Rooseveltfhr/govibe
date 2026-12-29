@@ -72,6 +72,12 @@ class AlerteFacture
             Marque::lienGovibe('erp.transactions.show', $p)]);
     }
 
+    public function sansObjet(Abonnement $a, Paiement $p): void
+    {
+        $this->equipe("Paiement à rembourser : {$p->reference}", ["L'abonnement {$a->reference} est terminé et n'a plus rien à régler.",
+            "Reçu : {$p->montant_affiche} par {$p->passerelle_nom}.", Marque::lienGovibe('erp.transactions.show', $p)]);
+    }
+
     public function suspenduRegle(Abonnement $a, Invoice $f): void
     {
         $this->equipe("Service à rétablir : {$a->reference}", [

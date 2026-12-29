@@ -15,15 +15,16 @@ use Illuminate\Support\Str;
  */
 final class LogosPaiement
 {
+    /** Dans l'ordre d'affichage : les cartes d'abord. */
     private const MOTS = [
-        'moncash' => ['moncash'],
-        'natcash' => ['natcash'],
         'visa' => ['visa'],
         'mastercard' => ['mastercard'],
         'amex' => ['amex', 'american express'],
         'jcb' => ['jcb'],
         'unionpay' => ['unionpay'],
         'paypal' => ['paypal'],
+        'moncash' => ['moncash'],
+        'natcash' => ['natcash'],
         'bitcoin' => ['bitcoin', 'btc'],
         'ethereum' => ['ethereum', 'eth'],
         'virement' => [],

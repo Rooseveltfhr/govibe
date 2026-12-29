@@ -75,7 +75,7 @@ class TableauBordController extends Controller
         $nomService = fn (string $service, string $defaut) => $voadix && ($a = Marque::adresse($service))
             ? __("voadix.pages.{$a}.menu") : $defaut;
 
-        $abonnements = Abonnement::with('plan')->where('client_id', $clientId)->when($voadix, fn ($q) => $q->whereIn('service', $m->services()))->latest()->get()
+        $abonnements = Abonnement::with(['plan', 'compteHebergement'])->where('client_id', $clientId)->when($voadix, fn ($q) => $q->whereIn('service', $m->services()))->latest()->get()
             ->map(fn ($a) => [
                 'unite' => $nomService($a->service, 'Abonnements'),
                 'icone' => 'fa-arrows-rotate',
@@ -91,6 +91,7 @@ class TableauBordController extends Controller
                 },
                 'date' => $a->created_at,
                 'reference' => $a->reference,
+                'hebergement' => $a->compteHebergement?->cree_le ? $a->compteHebergement : null,
             ]);
 
         // Les commandes figurent à côté des abonnements : entre le règlement et

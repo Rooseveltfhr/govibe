@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -136,6 +137,35 @@ class Abonnement extends Model
         return $this->cycle === 'annuel'
             ? $debut->copy()->addYear()->subDay()
             : $debut->copy()->addMonth()->subDay();
+    }
+
+    public function compteHebergement(): HasOne
+    {
+        return $this->hasOne(CompteHebergement::class);
+    }
+
+    /** Coupé pour impayé par la tâche, et non par un agent : pour abus, par exemple. */
+    public function suspenduPourImpaye(): bool
+    {
+        return $this->statut === 'suspendu' && $this->derniereSuspension()?->type === 'suspension';
+    }
+
+    public function derniereSuspension(): ?EvenementAbonnement
+    {
+        return EvenementAbonnement::where('abonnement_id', $this->id)->where('statut_apres', 'suspendu')->latest('id')->first();
+    }
+
+    /** Le service doit tourner : en règle, et pas résilié au-delà de la période payée. */
+    public function scopeServiceOuvert(Builder $q): Builder
+    {
+        return $q->enService()->where(fn ($w) => $w->where('renouvellement_auto', true)
+            ->orWhereNull('resiliation_effective_le')->orWhereDate('resiliation_effective_le', '>=', today()));
+    }
+
+    public function scopeServiceFerme(Builder $q): Builder
+    {
+        return $q->where(fn ($w) => $w->whereIn('statut', ['suspendu', 'resilie', 'expire'])
+            ->orWhere(fn ($r) => $r->where('renouvellement_auto', false)->whereDate('resiliation_effective_le', '<', today())));
     }
 
     public function scopeAfacturer(Builder $q): Builder
