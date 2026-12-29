@@ -1,7 +1,7 @@
 @php
   // dompdf ne connaît ni flex ni grid : la mise en page tient en tableaux.
   $v = $m->estVoadix();
-  $encre = $v ? '#07262B' : '#111827'; $accent = $v ? '#0B6B70' : '#DC2626';
+  $encre = $v ? '#0B192C' : '#111827'; $accent = $v ? '#1B5FC1' : '#DC2626';
   $p = fn ($x) => $m->prix($x, $f->devise);
   $etat = $m->mot(\App\Models\Invoice::statutsClient()[$f->status] ?? 'Brouillon');
   $qte = fn ($q) => rtrim(rtrim(number_format($q, 2, '.', ''), '0'), '.');

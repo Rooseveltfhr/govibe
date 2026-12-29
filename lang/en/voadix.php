@@ -4,7 +4,6 @@
 // « messages » : phrases communes à GOVIBE, indexées par le français du code.
 return [
     'slogan' => 'Your digital infrastructure partner',
-    'accueil_titre' => 'VOADIX | Hosting, servers, domains and websites',
     'accueil_texte' => 'Hosting, servers, domains, websites and business email, set up and looked after by one team.',
     'choisir' => 'Choose a service',
     'parler' => 'Talk to us on WhatsApp',
@@ -548,5 +547,27 @@ return [
         'Réglée' => 'Paid',
         'En retard' => 'Overdue',
         'Brouillon' => 'Draft',
+    ],
+
+    'proposer' => ['question' => 'Would you rather read this in English?', 'voir' => 'View in English', 'non' => 'No, thanks'],
+
+    // Titre et description pour les moteurs de recherche, par page.
+    'seo' => [
+        'home' => ['Web Hosting, Domains and VPS Servers', 'Web hosting, VPS and cloud servers, domain names, websites and business email for companies in Haiti, the diaspora and beyond.'],
+        'web-hosting' => ['Web Hosting for Haitian Businesses', 'Web hosting for company sites, portfolios and blogs. We run the server and move your current site for you. See the plans.'],
+        'wordpress-hosting' => ['WordPress Hosting, Ready to Use', 'WordPress hosting with the installation already done. We also move your current WordPress site, content included.'],
+        'reseller-hosting' => ['Reseller Hosting for Agencies', 'Reseller web hosting for agencies and freelancers: a separate space per client, your own prices, and we run the server.'],
+        'vps' => ['VPS Hosting for Developers and Companies', 'VPS servers with full access and reserved resources, for applications that have outgrown shared web hosting.'],
+        'cloud-server' => ['Cloud Hosting for Stores and Applications', 'Cloud servers for online stores, platforms and applications, with capacity that follows your traffic.'],
+        'storage' => ['Online Storage for Files and Backups', 'Online storage for backups, documents and archives, kept apart from your computer and your server.'],
+        'domains' => ['Buy a Domain Name', 'Search for an available domain name and register it in your own name for 12 months. Pay online and manage it from your account.'],
+        'transfert' => ['Transfer a Domain Name', 'Is your domain name registered somewhere else? Transfer it to VOADIX and manage it with your other services.'],
+        'website-builder' => ['Website Builder for Businesses', 'Build a business website from a few questions, then change the words and photos until it is yours.'],
+        'website-management' => ['Website Management and Maintenance', 'Updates, fixes and content changes: our team looks after your website while you work.'],
+        'business-email' => ['Business Email at Your Own Domain', 'Business email addresses at your own domain, on your phone and computer, with help moving from your current addresses.'],
+        'ssl' => ['SSL Certificate, Installed for You', 'SSL certificate to move your website to https. We install it and check that it works.'],
+        'backup' => ['Website Backup', 'Website backups kept away from your server, and put back online with you when something breaks.'],
+        'website-security' => ['Website Security and Cleanup', 'A security check of your website, fixes for what it exposes, and cleanup of an infected site.'],
+        'saas' => ['SaaS and Digital Services for Companies', 'We choose, install and connect the online software your company needs, and build it when nothing fits.'],
     ],
 ];

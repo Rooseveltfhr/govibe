@@ -348,4 +348,32 @@ class VoadixTest extends TestCase
         $this->get(self::V.'/fr/web-hosting')->assertSee('30 Go d\'espace SSD');
         $this->get('http://localhost/hebergement')->assertSee('5 adresses e-mail professionnelles');
     }
+
+    public function test_chaque_page_a_son_titre_et_sa_description_pour_les_moteurs_de_recherche(): void
+    {
+        $vus = [];
+        foreach (['en' => '', 'fr' => '/fr', 'es' => '/es'] as $prefixe) {
+            foreach ([$prefixe ?: '/', "$prefixe/domains/transfer", ...collect(config('voadix.familles'))->collapse()->keys()->map(fn ($a) => "$prefixe/$a")] as $page) {
+                $html = $this->get(self::V.$page)->assertOk()->getContent();
+                $this->assertSame(1, preg_match('/<title>(.+) \| VOADIX<\/title>/', $html, $titre), $page);
+                $this->assertSame(1, preg_match('/<meta name="description" content="([^"]+)">/', $html, $resume), $page);
+                $this->assertStringNotContainsString('voadix.', $titre[1].$resume[1], $page);
+                array_push($vus, $titre[1], $resume[1]);
+            }
+        }
+
+        $this->assertSame($vus, array_values(array_unique($vus)));
+        $this->get(self::V.'/fr/web-hosting')->assertSee('<title>Hébergement web en Haïti, paiement MonCash | VOADIX</title>', false);
+        $this->get(self::V.'/web-hosting')->assertSee('<title>Web Hosting for Haitian Businesses | VOADIX</title>', false);
+    }
+
+    public function test_les_autres_langues_sont_proposees_sans_redirection(): void
+    {
+        $this->get(self::V.'/web-hosting', ['Accept-Language' => 'fr'])->assertOk()
+            ->assertSee('data-langue="fr"', false)->assertSee('data-langue="es"', false)->assertDontSee('data-langue="en"', false)
+            ->assertSee('Préférez-vous lire cette page en français ?');
+
+        // Pas de carte par-dessus une connexion ou une commande.
+        $this->get(self::V.'/account/login')->assertOk()->assertDontSee('class="proposer"', false);
+    }
 }

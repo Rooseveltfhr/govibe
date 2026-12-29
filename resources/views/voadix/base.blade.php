@@ -30,7 +30,8 @@
   @endif
   <meta property="og:site_name" content="VOADIX">
   <meta property="og:title" content="@yield('titre')">
-  <meta name="theme-color" content="#07262b">
+  <meta property="og:description" content="@yield('resume', __('voadix.accueil_texte'))">
+  <meta name="theme-color" content="#0b192c">
   <link rel="icon" href="{{ asset('voadix/icone.svg') }}" type="image/svg+xml">
   <link rel="preload" href="{{ asset('voadix/archivo.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ asset('voadix/voadix.css') }}?v={{ filemtime(public_path('voadix/voadix.css')) }}">
@@ -86,6 +87,18 @@
     </div>
   </div>
 </footer>
+@if ($indexable)
+  {{-- Proposée par le navigateur, jamais imposée : une redirection automatique
+       cacherait les autres langues aux moteurs de recherche. --}}
+  @foreach ($langues as $l => $x)
+    @continue($l === $m->langue)
+    @php $mots = __('voadix.proposer', [], $l); @endphp
+    <aside class="proposer" data-langue="{{ $l }}" lang="{{ $l }}" aria-label="{{ $mots['question'] }}" data-nosnippet hidden>
+      <p>{{ $mots['question'] }}</p>
+      <div class="actions"><a class="bouton" href="{{ $x['lien'] }}" hreflang="{{ $l }}">{{ $mots['voir'] }}</a><button class="lien" type="button">{{ $mots['non'] }}</button></div>
+    </aside>
+  @endforeach
+@endif
 <script>
 (function () {
   var menus = document.querySelectorAll('.tete details');
@@ -96,6 +109,21 @@
     var ouvert = document.querySelector('.tete details[open]');
     if (e.key === 'Escape' && ouvert) { fermer(); ouvert.querySelector('summary').focus(); }
   });
+
+  // Une langue choisie ou refusée l'est pour de bon : on ne repose pas la question.
+  function retenir() { try { localStorage.setItem('voadix-langue', '1'); } catch (e) {} }
+  document.querySelectorAll('.langues a, .proposer a').forEach(function (a) { a.addEventListener('click', retenir); });
+  var deja; try { deja = localStorage.getItem('voadix-langue'); } catch (e) { deja = '1'; }
+  var connues = @json(array_keys(config('voadix.langues')));
+  var voulue = (navigator.languages || [navigator.language || '']).map(function (l) {
+    l = l.slice(0, 2).toLowerCase();
+    return l === 'ht' ? 'fr' : l; // Le site n'a pas de créole : le français en est le plus proche.
+  }).find(function (l) { return connues.indexOf(l) >= 0; });
+  var carte = !deja && voulue && document.querySelector('.proposer[data-langue="' + voulue + '"]');
+  if (carte) {
+    carte.hidden = false;
+    carte.querySelector('button').addEventListener('click', function () { retenir(); carte.hidden = true; });
+  }
 })();
 </script>
 </body>

@@ -4,7 +4,6 @@
 // « messages » : phrases communes à GOVIBE, indexées par le français du code.
 return [
     'slogan' => 'Su socio en infraestructura digital',
-    'accueil_titre' => 'VOADIX | Alojamiento, servidores, dominios y sitios web',
     'accueil_texte' => 'Alojamiento, servidores, dominios, sitios web y correo empresarial, instalados y atendidos por un solo equipo.',
     'choisir' => 'Elegir un servicio',
     'parler' => 'Escríbanos por WhatsApp',
@@ -548,5 +547,27 @@ return [
         'Réglée' => 'Pagada',
         'En retard' => 'Vencida',
         'Brouillon' => 'Borrador',
+    ],
+
+    'proposer' => ['question' => '¿Prefiere leer esta página en español?', 'voir' => 'Ver en español', 'non' => 'No, gracias'],
+
+    // Titre et description pour les moteurs de recherche, par page.
+    'seo' => [
+        'home' => ['Alojamiento web, dominios y servidores VPS', 'Alojamiento web, servidores VPS y en la nube, dominios, sitios web y correo empresarial para empresas en Haití, la diáspora y el Caribe.'],
+        'web-hosting' => ['Alojamiento web (hosting) para empresas', 'Hosting para sitios de empresa, portafolios y blogs. Administramos el servidor y trasladamos su sitio actual. Vea los planes.'],
+        'wordpress-hosting' => ['Hosting WordPress listo para usar', 'Alojamiento WordPress con la instalación ya hecha. También trasladamos su sitio WordPress actual, con su contenido.'],
+        'reseller-hosting' => ['Hosting para revendedores y agencias', 'Alojamiento web para agencias e independientes: un espacio por cliente, sus propios precios, y nosotros cuidamos el servidor.'],
+        'vps' => ['Servidor VPS para desarrolladores y empresas', 'Servidor VPS con acceso completo y recursos reservados, para aplicaciones que ya no caben en un alojamiento compartido.'],
+        'cloud-server' => ['Servidor en la nube para tiendas y aplicaciones', 'Cloud hosting para tiendas, plataformas y aplicaciones, con una capacidad que sigue su tráfico.'],
+        'storage' => ['Almacenamiento en línea para archivos y copias', 'Almacenamiento en línea para copias de seguridad, documentos y archivos, separado de su computadora y de su servidor.'],
+        'domains' => ['Comprar un nombre de dominio', 'Busque un nombre de dominio disponible y regístrelo a su nombre por 12 meses. Pague en línea y adminístrelo desde su cuenta.'],
+        'transfert' => ['Transferir un nombre de dominio', '¿Su nombre de dominio está registrado en otro lugar? Transfiéralo a VOADIX y adminístrelo con sus otros servicios.'],
+        'website-builder' => ['Creador de sitios web para empresas', 'Cree un sitio web para su empresa a partir de unas preguntas y luego cambie los textos y las fotos.'],
+        'website-management' => ['Mantenimiento y gestión de sitios web', 'Actualizaciones, correcciones y cambios de contenido: nuestro equipo cuida su sitio web mientras usted trabaja.'],
+        'business-email' => ['Correo empresarial con su propio dominio', 'Direcciones de correo empresarial con su propio dominio, en su teléfono y computadora, con ayuda para el cambio.'],
+        'ssl' => ['Certificado SSL instalado en su sitio', 'Certificado SSL para pasar su sitio web a https. Lo instalamos y comprobamos que funciona.'],
+        'backup' => ['Copias de seguridad de sitios web', 'Copias de seguridad de su sitio web guardadas fuera del servidor, y restauradas con usted si algo falla.'],
+        'website-security' => ['Seguridad y limpieza de sitios web', 'Revisión de seguridad de su sitio web, corrección de lo que expone y limpieza de un sitio infectado.'],
+        'saas' => ['SaaS y servicios digitales para empresas', 'Elegimos, instalamos y conectamos el software en línea que su empresa necesita, y lo desarrollamos si nada encaja.'],
     ],
 ];

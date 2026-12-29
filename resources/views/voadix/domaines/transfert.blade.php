@@ -1,6 +1,6 @@
 @extends('voadix.base')
-@section('titre', __('voadix.dom_transfert').' | VOADIX')
-@section('resume', __('voadix.dom_transfert_texte'))
+@section('titre', __('voadix.seo.transfert.0').' | VOADIX')
+@section('resume', __('voadix.seo.transfert.1'))
 @section('contenu')
 @php $m = \App\Support\Marque::courante(); @endphp
 <section class="intro"><div class="large">

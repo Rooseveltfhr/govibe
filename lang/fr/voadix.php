@@ -4,7 +4,6 @@
 // « messages » : phrases communes à GOVIBE, indexées par le français du code.
 return [
     'slogan' => 'Votre partenaire en infrastructure numérique',
-    'accueil_titre' => 'VOADIX | Hébergement, serveurs, domaines et sites web',
     'accueil_texte' => 'Hébergement, serveurs, domaines, sites web et e-mail professionnel, installés et suivis par une seule équipe.',
     'choisir' => 'Choisir un service',
     'parler' => 'Nous écrire sur WhatsApp',
@@ -398,5 +397,27 @@ return [
         'Envoyez le montant au numéro NatCash ci-dessus, puis transmettez la capture de confirmation à l\'équipe GOVIBE.' => 'Envoyez le montant au numéro NatCash ci-dessus, puis joignez la capture de confirmation ci-dessous.',
         // Espace client.
         'N\'est plus chez GOVIBE' => 'N\'est plus chez VOADIX',
+    ],
+
+    'proposer' => ['question' => 'Préférez-vous lire cette page en français ?', 'voir' => 'Voir en français', 'non' => 'Non, merci'],
+
+    // Titre et description pour les moteurs de recherche, par page.
+    'seo' => [
+        'home' => ['Hébergement web, domaines et serveurs VPS', 'Hébergement web, serveurs VPS et cloud, noms de domaine, sites web et e-mail professionnel pour les entreprises en Haïti et dans la diaspora.'],
+        'web-hosting' => ['Hébergement web en Haïti, paiement MonCash', 'Hébergement web pour site d\'entreprise, portfolio ou blog. Nous gérons le serveur et transférons votre site actuel. Voir les offres.'],
+        'wordpress-hosting' => ['Hébergement WordPress prêt à l\'emploi', 'Hébergement WordPress avec l\'installation déjà faite. Nous transférons aussi votre site WordPress actuel, contenu compris.'],
+        'reseller-hosting' => ['Hébergement revendeur pour agences', 'Hébergement web pour agences et indépendants : un espace séparé par client, vos propres prix, et nous gérons le serveur.'],
+        'vps' => ['Serveur VPS pour développeurs et entreprises', 'Serveur VPS avec accès complet et ressources réservées, pour les applications à l\'étroit sur un hébergement partagé.'],
+        'cloud-server' => ['Serveur cloud pour boutiques et applications', 'Serveur cloud (cloud hosting) pour boutiques, plateformes et applications, avec une capacité qui suit votre trafic.'],
+        'storage' => ['Stockage en ligne pour fichiers et sauvegardes', 'Stockage en ligne pour vos sauvegardes, documents et archives, séparé de votre ordinateur et de votre serveur.'],
+        'domains' => ['Acheter un nom de domaine', 'Cherchez un nom de domaine disponible et enregistrez-le à votre nom pour 12 mois. Payez en ligne et gérez-le depuis votre espace client.'],
+        'transfert' => ['Transférer un nom de domaine', 'Votre nom de domaine est enregistré ailleurs ? Transférez-le chez VOADIX et gérez-le avec vos autres services.'],
+        'website-builder' => ['Créateur de site web pour entreprise', 'Créez un site web pour votre entreprise à partir de quelques questions, puis modifiez les textes et les photos.'],
+        'website-management' => ['Maintenance et gestion de site web', 'Mises à jour, corrections et changements de contenu : notre équipe s\'occupe de votre site web pendant que vous travaillez.'],
+        'business-email' => ['E-mail professionnel à votre nom de domaine', 'Des adresses e-mail professionnelles à votre nom de domaine, sur téléphone et ordinateur, avec aide pour quitter vos anciennes adresses.'],
+        'ssl' => ['Certificat SSL installé sur votre site', 'Certificat SSL pour passer votre site web en https. Nous l\'installons et vérifions qu\'il fonctionne.'],
+        'backup' => ['Sauvegarde de site web', 'Sauvegarde de votre site web gardée hors du serveur, et remise en ligne avec vous en cas de problème.'],
+        'website-security' => ['Sécurité de site web et nettoyage', 'Contrôle de sécurité de votre site web, correction des failles et nettoyage d\'un site infecté.'],
+        'saas' => ['Logiciels en ligne et services digitaux', 'Choix, installation et connexion des logiciels en ligne de votre entreprise, et développement sur mesure si rien ne convient.'],
     ],
 ];

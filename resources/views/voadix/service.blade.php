@@ -3,8 +3,8 @@
   $m = \App\Support\Marque::courante();
   $p = __("voadix.pages.$adresse");
 @endphp
-@section('titre', $p['menu'].' | VOADIX')
-@section('resume', $p['texte'])
+@section('titre', __("voadix.seo.$adresse.0").' | VOADIX')
+@section('resume', __("voadix.seo.$adresse.1"))
 @section('contenu')
 <section class="intro"><div class="large"><h1>{{ $p['titre'] }}</h1><p>{{ $p['texte'] }}</p></div></section>
 <section class="bande"><div class="large">
