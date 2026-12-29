@@ -165,4 +165,4 @@ input[type=radio],input[type=checkbox] { accent-color:var(--petrole); width:1.1r
 .pied .colonnes { display:grid; grid-template-columns:repeat(auto-fit,minmax(136px,1fr)); gap:2rem 1.5rem; }
 .pied h2 { font-size:1rem; letter-spacing:0; color:#fff; margin-bottom:.5rem; } .pied li a { display:inline-block; padding:.25rem 0; }
 .pied .bas { display:flex; flex-wrap:wrap; gap:.75rem 2rem; justify-content:space-between; align-items:baseline; border-top:1px solid #25494f; margin-top:2.5rem; padding-top:1.5rem; }
-.pied .marque { color:#fff; } .pied .par { color:#a9c4c3; margin-left:.5rem; }
+.pied .marque { color:#fff; } .pied .bas p { margin:0 0 .25rem; } .pied .droits { text-align:right; } @media (max-width:640px) { .pied .droits { text-align:left; } }

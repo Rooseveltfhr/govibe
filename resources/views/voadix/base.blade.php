@@ -80,8 +80,9 @@
       </ul></section>
     </div>
     <div class="bas">
-      <p><span class="marque">VOADIX</span><span class="par">{{ __('voadix.pied') }}</span></p>
-      <p>{{ __('voadix.slogan') }}</p>
+      <div><p class="marque">VOADIX</p><p>{{ __('voadix.slogan') }}</p></div>
+      <div class="droits"><p>Copyright © {{ config('voadix.depuis') }}-{{ max(2027, now()->year) }} VOADIX {{ __('voadix.pied') }}</p>
+        <p>{{ __('voadix.compagnie') }}</p></div>
     </div>
   </div>
 </footer>

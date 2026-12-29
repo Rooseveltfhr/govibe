@@ -144,9 +144,13 @@ class VoadixTest extends TestCase
         $html = $this->get(self::V.'/')->assertOk()->assertSee('Your digital infrastructure partner')->getContent();
         [$haut, $pied] = explode('<footer', $html);
         $this->assertStringNotContainsString('GOVIBE', $haut);
-        $this->assertStringContainsString('by GOVIBE', $pied);
-        $this->get(self::V.'/fr')->assertSee('Votre partenaire en infrastructure numérique');
-        $this->get(self::V.'/es')->assertSee('Su socio en infraestructura digital');
+        $this->assertStringContainsString('Copyright © 2019-2027 VOADIX by GOVIBE Innovation Hub', $pied);
+        $this->assertStringContainsString('A global technology company', $pied);
+        $this->get(self::V.'/fr')->assertSee('Votre partenaire en infrastructure numérique')->assertSee('Une compagnie technologique mondiale');
+        $this->get(self::V.'/es')->assertSee('Su socio en infraestructura digital')->assertSee('Una compañía tecnológica mundial');
+
+        $this->travelTo('2029-03-01');
+        $this->get(self::V.'/')->assertSee('2019-2029 VOADIX');
     }
 
     public function test_les_consignes_de_paiement_sont_traduites_et_sans_govibe(): void

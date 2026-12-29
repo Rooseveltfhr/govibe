@@ -9,9 +9,12 @@
 | publient dans l'ERP.
 */
 return [
-    // Vide : le site n'existe pas et rien ne change pour GOVIBE. À renseigner
-    // une fois que le domaine pointe sur ce serveur et a son certificat.
-    'domaine' => env('VOADIX_DOMAINE'),
+    // Le site répond dès que ce domaine pointe sur le serveur. Une valeur vide
+    // dans .env l'éteint, sans rien changer pour GOVIBE.
+    'domaine' => env('VOADIX_DOMAINE', 'voadix.com'),
+
+    // Première année du copyright. La dernière avance seule après 2027.
+    'depuis' => 2019,
 
     'whatsapp' => env('VOADIX_WHATSAPP') ?: env('GOVIBE_WHATSAPP', '50933988754'),
     'email' => env('VOADIX_EMAIL'),

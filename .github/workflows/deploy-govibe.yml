@@ -319,6 +319,19 @@ jobs:
           # vitrine ; avant, elle est servie telle quelle. Les deux passent.
           controler_app "/"                  "200 301 302" "accueil sur l'hôte applicatif"
 
+          # ── VOADIX ──────────────────────────────────────────────────────
+          # Même application, second domaine. Indicatif : tant que voadix.com
+          # n'est pas branché sur ce dossier, GOVIBE se déploie quand même.
+          echo "VOADIX (https://voadix.com)"
+          for chemin in / /fr /es /web-hosting /domains /account/login; do
+            page=$(curl -sS --max-time 30 "https://voadix.com$chemin" 2>/dev/null || true)
+            if echo "$page" | grep -q 'voadix/voadix.css'; then
+              echo "  ✓ https://voadix.com$chemin"
+            else
+              echo "::warning::https://voadix.com$chemin ne sert pas encore le site VOADIX (DNS, domaine ou certificat à vérifier)."
+            fi
+          done
+
           if [ "$ECHEC" -ne 0 ]; then
             echo "::error::Le déploiement est passé mais le site ne répond pas correctement."
             echo "Un 503 signifie qu'artisan down est resté actif : lancer 'php artisan up' sur le serveur."
