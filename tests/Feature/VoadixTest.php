@@ -376,4 +376,29 @@ class VoadixTest extends TestCase
         // Pas de carte par-dessus une connexion ou une commande.
         $this->get(self::V.'/account/login')->assertOk()->assertDontSee('class="proposer"', false);
     }
+
+    public function test_seuls_les_moyens_de_paiement_utilisables_ont_leur_logo(): void
+    {
+        PasserellePaiement::query()->update(['actif' => false]);
+        $this->get(self::V.'/')->assertOk()->assertDontSee('Payment methods accepted');
+
+        $creer = fn (string $nom, string $type, array $plus = []) => PasserellePaiement::create($plus + [
+            'nom' => $nom, 'code' => md5($nom), 'type' => $type, 'actif' => true, 'numero_compte' => '123', 'lien_paiement' => 'https://exemple.test/payer',
+        ]);
+        $creer('Visa / MasterCard', 'lien');
+        $creer('Virement Banque X', 'banque');
+        $creer('Methode', 'transfert');
+        $creer('Ethereum', 'crypto', ['numero_compte' => null]);
+        $creer('JCB', 'lien', ['disponible_public' => false]);
+
+        foreach (['/web-hosting' => 'Bank transfer', '/fr' => 'Virement bancaire', '/es/domains' => 'Transferencia bancaria'] as $page => $virement) {
+            $this->get(self::V.$page)->assertOk()->assertSee($virement)->assertSee('<span>Methode</span>', false)
+                ->assertSee('paiement/visa.webp', false)->assertSee('paiement/mastercard.webp', false)
+                ->assertDontSee('paiement/ethereum.webp', false)->assertDontSee('paiement/jcb.webp', false)->assertDontSee('Banque X');
+        }
+
+        foreach (['moncash', 'natcash', 'visa', 'mastercard', 'amex', 'jcb', 'unionpay', 'paypal', 'bitcoin', 'ethereum', 'virement'] as $logo) {
+            $this->assertFileExists(public_path("voadix/paiement/$logo.webp"));
+        }
+    }
 }

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\PasserellePaiement;
 use App\Models\Plan;
 use App\Models\TarifDomaine;
 use App\Support\Marque;
@@ -16,9 +15,6 @@ class VoadixController extends Controller
         return view('voadix.accueil', [
             'ouverts' => Plan::where('actif', true)->distinct()->pluck('service')
                 ->when(TarifDomaine::enVente()->isNotEmpty(), fn ($s) => $s->push('domaine'))->all(),
-            // Ceux qui servent vraiment : une passerelle sans numéro ni clé
-            // n'est pas proposée à la commande, elle n'est pas annoncée ici.
-            'moyens' => PasserellePaiement::public()->get()->reject->est_incomplete->pluck('nom')->unique()->values(),
         ]);
     }
 

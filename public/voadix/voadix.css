@@ -70,8 +70,6 @@ img { max-width:100%; }
 .etapes { display:grid; grid-template-columns:repeat(3,1fr); gap:2rem; margin-top:1.75rem; counter-reset:e; }
 .etapes li { border-top:3px solid var(--bleu); padding-top:1rem; }
 .etapes p, .points p { color:var(--gris); margin-top:.35rem; }
-.moyens { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1rem; }
-.moyens li { border:1px solid var(--trait); border-radius:6px; padding:.4rem .8rem; font-weight:550; }
 .appel { background:var(--nuit); color:#fff; }
 .appel .large { display:flex; flex-wrap:wrap; gap:1.5rem 3rem; align-items:center; justify-content:space-between; }
 .appel p { margin-top:.6rem; max-width:38rem; color:var(--clair); }
@@ -161,6 +159,13 @@ input[type=radio],input[type=checkbox] { accent-color:var(--bleu); width:1.1rem;
 .code { display:block; font-size:1.3rem; overflow-wrap:anywhere; user-select:all; }
 .auth .carte { background:#fff; border-radius:14px; padding:clamp(1.4rem,4vw,2.4rem); max-width:30rem; margin-inline:auto; } .auth h1 { font-size:1.9rem; }
 .auth .carte>*+* { margin-top:1.1rem; } .auth .alerte { margin-bottom:0; } .auth .champ+.champ { margin-top:1.1rem; } .auth form>.bouton { width:100%; margin-top:1.4rem; } .auth .note { overflow-wrap:anywhere; }
+
+/* Moyens de paiement */
+.paiements { background:#fff; border-top:1px solid var(--trait); padding:2.5rem 0 2.75rem; text-align:center; } .paiements h2 { font-size:1.3rem; }
+.paiements ul { display:flex; flex-wrap:wrap; justify-content:center; gap:.7rem; margin-top:1.3rem; }
+.paiements li { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem; width:7.5rem; height:4.75rem; padding:.55rem .7rem; border:1px solid var(--trait); border-radius:10px; overflow:hidden; font-size:.94rem; font-weight:600; line-height:1.2; }
+.paiements img { min-height:0; max-height:100%; object-fit:contain; } .paiements .plein { padding:0; } .paiements .plein img { width:100%; height:100%; object-fit:cover; }
+@media (max-width:560px) { .paiements ul { display:grid; grid-template-columns:repeat(3,1fr); gap:.5rem; } .paiements li { width:auto; height:4.25rem; } }
 
 /* Pied */
 .pied { background:var(--encre); color:var(--clair); padding:3.25rem 0 2rem; }

@@ -66,6 +66,7 @@
   </div>
 </header>
 <main id="contenu">@yield('sous-menu')@yield('contenu')</main>
+@includeWhen($indexable, 'voadix._moyens')
 <footer class="pied">
   <div class="large">
     <div class="colonnes">

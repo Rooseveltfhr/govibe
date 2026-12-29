@@ -39,10 +39,6 @@
   <ol class="etapes">
     @foreach (__('voadix.comment') as [$titre, $texte])<li><h3>{{ $titre }}</h3><p>{{ $texte }}</p></li>@endforeach
   </ol>
-  @if ($moyens->isNotEmpty())
-    <h3 style="margin-top:2.75rem">{{ __('voadix.moyens_titre') }}</h3>
-    <ul class="moyens">@foreach ($moyens as $nom)<li>{{ $nom }}</li>@endforeach</ul>
-  @endif
 </div></section>
 @include('voadix._appel')
 @endsection
