@@ -327,4 +327,21 @@ class VoadixTest extends TestCase
 
         $this->put(route('erp.abonnements.plans.update', $plan), $envoi + ['traductions' => ['de' => ['nom' => 'X']]])->assertSessionHasErrors('traductions');
     }
+
+    public function test_les_plans_d_hebergement_attendent_l_equipe_puis_se_vendent_en_trois_langues(): void
+    {
+        $plans = Plan::where('service', 'hebergement')->orderBy('ordre')->get();
+        $this->assertSame([['Start', '3.99', '39.90'], ['Business', '7.99', '79.90'], ['Pro', '14.99', '149.90']],
+            $plans->map(fn ($p) => [$p->nom, $p->prix_mensuel, $p->prix_annuel])->all());
+
+        // En brouillon, ni le prix ni la commande n'existent pour le public.
+        $this->get(self::V.'/web-hosting')->assertOk()->assertDontSee('7.99');
+        $this->get('http://localhost/commande/hebergement-start')->assertNotFound();
+
+        Plan::where('service', 'hebergement')->update(['actif' => true]);
+        $this->get(self::V.'/web-hosting')->assertSeeInOrder(['Start', '3.99', '1 website', 'Weekly backup', 'Business', '7.99', '5 websites', 'Pro', '14.99', '75 GB SSD storage']);
+        $this->get(self::V.'/es/web-hosting')->assertSee('5 sitios web')->assertSee('Copia de seguridad diaria');
+        $this->get(self::V.'/fr/web-hosting')->assertSee('30 Go d\'espace SSD');
+        $this->get('http://localhost/hebergement')->assertSee('5 adresses e-mail professionnelles');
+    }
 }
