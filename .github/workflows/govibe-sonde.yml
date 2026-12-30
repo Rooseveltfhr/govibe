@@ -1,0 +1,106 @@
+name: GOVIBE — le site répond-il ?
+
+# Une sonde qui n'utilise PAS SSH.
+#
+# Jusqu'ici, la seule chose qui vérifiait que govibeht.com répond vivait à la
+# fin du déploiement — donc derrière une connexion SSH au VPS. Quand le SSH
+# tombe, comme fin décembre 2026 (« ssh: connect to host *** port 22:
+# Connection timed out »), ce contrôle ne s'exécute plus du tout : on ne sait
+# alors plus dire si le site est en panne ou si seul le déploiement est cassé.
+# Les deux appellent pourtant des gestes très différents.
+#
+# Ce workflow ne fait que des requêtes HTTP depuis le runner GitHub, qui a un
+# accès internet normal. Aucun secret, aucune écriture, rien sur le serveur.
+
+on:
+  workflow_dispatch:
+    inputs:
+      hote:
+        description: "Hôte à sonder"
+        type: string
+        default: "www.govibeht.com"
+
+concurrency:
+  group: govibe-sonde
+  cancel-in-progress: false
+
+jobs:
+  sonde:
+    name: Sonder les pages publiques
+    runs-on: ubuntu-latest
+    steps:
+      - name: Interroger le site
+        env:
+          HOTE: ${{ inputs.hote || 'www.govibeht.com' }}
+        run: |
+          # Pas de -e : on veut le verdict de CHAQUE page, pas l'arrêt à la
+          # première qui tombe. C'est la liste complète qui dit si le site
+          # entier est à terre ou si une seule page a un problème.
+          set -uo pipefail
+
+          BASE="https://$HOTE"
+          ECHEC=0
+          DEBOUT=0
+          TOTAL=0
+
+          sonder() {
+            local chemin="$1" role="$2"
+            local code temps
+            TOTAL=$((TOTAL + 1))
+
+            # --max-time généreux : un serveur qui rame n'est pas un serveur
+            # mort, et les deux se traitent différemment.
+            read -r code temps < <(
+              curl -sS -o /dev/null -w '%{http_code} %{time_total}' \
+                   --max-time 45 "$BASE$chemin" 2>/dev/null || echo "000 0"
+            )
+            [ -n "$code" ] || code="000"
+
+            case "$code" in
+              2*|3*)
+                echo "  ✓ $chemin → $code   (${temps}s · $role)"
+                DEBOUT=$((DEBOUT + 1))
+                ;;
+              000)
+                echo "  ✗ $chemin → injoignable   ($role)"
+                ECHEC=$((ECHEC + 1))
+                ;;
+              *)
+                echo "  ✗ $chemin → $code   (${temps}s · $role)"
+                ECHEC=$((ECHEC + 1))
+                ;;
+            esac
+          }
+
+          echo "Sonde de $BASE"
+          echo
+
+          sonder "/"                        "accueil"
+          sonder "/about"                   "à propos"
+          sonder "/enquete"                 "enquête besoins"
+          sonder "/fiche-technique"         "formulaire agent"
+          sonder "/landry"                  "réservation LANDRY"
+          sonder "/sites-web"               "offre sites web"
+          sonder "/formation/formation-ai"  "inscription formation"
+          sonder "/paiement"                "moyens de paiement"
+          sonder "/erp/login"               "connexion ERP"
+          sonder "/portail/connexion"       "connexion portail"
+          sonder "/up"                      "sonde de disponibilité"
+
+          echo
+          echo "$DEBOUT page(s) debout sur $TOTAL."
+
+          # Un site entièrement injoignable et un site qui sert des erreurs sur
+          # une page ne demandent pas le même geste : le premier relève de
+          # l'hébergement, le second du code. Le résumé le dit avant tout.
+          if [ "$DEBOUT" -eq 0 ]; then
+            echo "::error::Aucune page ne répond. Le serveur lui-même est injoignable ou arrêté — c'est l'hébergement qu'il faut regarder, pas le code."
+            exit 1
+          fi
+
+          if [ "$ECHEC" -ne 0 ]; then
+            echo "::error::Le serveur répond, mais $ECHEC page(s) sont en erreur. Le site tourne : c'est l'application qu'il faut regarder."
+            exit 1
+          fi
+
+          echo "✓ Le site est en ligne et toutes les pages sondées répondent."
