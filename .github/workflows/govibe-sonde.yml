@@ -33,9 +33,14 @@ jobs:
         env:
           HOTE: ${{ inputs.hote || 'www.govibeht.com' }}
         run: |
-          # Pas de -e : on veut le verdict de CHAQUE page, pas l'arrêt à la
-          # première qui tombe. C'est la liste complète qui dit si le site
-          # entier est à terre ou si une seule page a un problème.
+          # GitHub lance ce script avec « bash -e » : la première commande qui
+          # échoue tue tout. Or une sonde doit justement survivre aux échecs —
+          # c'est la liste complète des pages qui dit si le site entier est à
+          # terre ou si une seule page a un problème. « set -uo pipefail » ne
+          # retire PAS le -e posé sur la ligne d'appel ; seul « set +e » le
+          # fait, et sans lui la sonde meurt au premier curl en échec sans
+          # avoir rien écrit.
+          set +e
           set -uo pipefail
 
           BASE="https://$HOTE"
@@ -102,6 +107,17 @@ jobs:
           getent ahosts "$HOTE" | awk '{print "  " $1}' | sort -u || echo "  (le nom ne se résout pas)"
           echo
 
+          # Le serveur répond-il tout court ? Un certificat invalide et une
+          # machine éteinte donnent la même page blanche au visiteur, mais la
+          # première se règle en une commande sur le serveur, la seconde pas.
+          echo "Épreuve de la connexion :"
+          CLAIR=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "http://$HOTE/" 2>/dev/null)
+          echo "  http  (port 80, sans TLS) → ${CLAIR:-aucune réponse}"
+          TLS=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --insecure "https://$HOTE/" 2>/dev/null)
+          echo "  https sans vérifier le certificat → ${TLS:-aucune réponse}"
+          echo "  détail TLS : $(curl -sS -o /dev/null --max-time 20 "https://$HOTE/" 2>&1 | head -1)"
+          echo
+
           sonder "/"                        "accueil"
           sonder "/about"                   "à propos"
           sonder "/enquete"                 "enquête besoins"
@@ -121,6 +137,15 @@ jobs:
           # une page ne demandent pas le même geste : le premier relève de
           # l'hébergement, le second du code. Le résumé le dit avant tout.
           if [ "$DEBOUT" -eq 0 ]; then
+            # Si la même machine répond en clair ou sans vérification du
+            # certificat, elle n'est pas morte : c'est le certificat.
+            case "${CLAIR:-}${TLS:-}" in
+              *[2-5][0-9][0-9]*)
+                echo "::error::Le serveur RÉPOND, mais pas en HTTPS vérifiable : le certificat de $HOTE est invalide ou expiré. Le visiteur voit un avertissement de sécurité. C'est le certificat qu'il faut renouveler, pas la machine."
+                exit 1
+                ;;
+            esac
+
             case "${DERNIER_CURL:-}" in
               6)  echo "::error::Aucune page ne répond, et le nom ne se résout plus. C'est le DOMAINE ou ses DNS — registraire, pas hébergeur, pas code." ;;
               7)  echo "::error::Aucune page ne répond : la connexion est refusée. Le serveur web est arrêté ou le port est fermé — c'est l'hébergement." ;;
