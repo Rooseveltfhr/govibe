@@ -42,28 +42,48 @@ jobs:
           ECHEC=0
           DEBOUT=0
           TOTAL=0
+          DERNIER_CURL=""
+
+          # « Injoignable » ne suffit pas : un nom qui ne se résout plus, un
+          # serveur qui refuse la connexion et un port filtré se soignent à
+          # trois endroits différents — le registraire, l'hébergeur, le
+          # pare-feu. curl distingue les trois par son code de sortie ; les
+          # confondre, c'est chercher la panne au mauvais endroit.
+          pourquoi() {
+            case "$1" in
+              6)  echo "le nom ne se résout pas (DNS ou domaine)" ;;
+              7)  echo "connexion refusée (serveur arrêté ou port fermé)" ;;
+              28) echo "délai dépassé (port filtré ou machine muette)" ;;
+              35|60) echo "problème TLS (certificat)" ;;
+              *)  echo "erreur curl $1" ;;
+            esac
+          }
 
           sonder() {
             local chemin="$1" role="$2"
-            local code temps
+            local sortie code temps curlcode
             TOTAL=$((TOTAL + 1))
 
             # --max-time généreux : un serveur qui rame n'est pas un serveur
             # mort, et les deux se traitent différemment.
-            read -r code temps < <(
-              curl -sS -o /dev/null -w '%{http_code} %{time_total}' \
-                   --max-time 45 "$BASE$chemin" 2>/dev/null || echo "000 0"
-            )
+            sortie=$(curl -sS -o /dev/null -w '%{http_code} %{time_total}' \
+                          --max-time 45 "$BASE$chemin" 2>/dev/null)
+            curlcode=$?
+
+            read -r code temps <<< "${sortie:-000 0}"
             [ -n "$code" ] || code="000"
+
+            if [ "$curlcode" -ne 0 ]; then
+              echo "  ✗ $chemin → $(pourquoi "$curlcode")   ($role)"
+              ECHEC=$((ECHEC + 1))
+              DERNIER_CURL="$curlcode"
+              return
+            fi
 
             case "$code" in
               2*|3*)
                 echo "  ✓ $chemin → $code   (${temps}s · $role)"
                 DEBOUT=$((DEBOUT + 1))
-                ;;
-              000)
-                echo "  ✗ $chemin → injoignable   ($role)"
-                ECHEC=$((ECHEC + 1))
                 ;;
               *)
                 echo "  ✗ $chemin → $code   (${temps}s · $role)"
@@ -73,6 +93,13 @@ jobs:
           }
 
           echo "Sonde de $BASE"
+          echo
+
+          # Le nom se résout-il, et vers quoi ? C'est la première chose à
+          # savoir : un domaine expiré et un serveur éteint donnent la même
+          # page blanche au visiteur, mais pas le même coup de téléphone.
+          echo "Résolution DNS :"
+          getent ahosts "$HOTE" | awk '{print "  " $1}' | sort -u || echo "  (le nom ne se résout pas)"
           echo
 
           sonder "/"                        "accueil"
@@ -94,7 +121,12 @@ jobs:
           # une page ne demandent pas le même geste : le premier relève de
           # l'hébergement, le second du code. Le résumé le dit avant tout.
           if [ "$DEBOUT" -eq 0 ]; then
-            echo "::error::Aucune page ne répond. Le serveur lui-même est injoignable ou arrêté — c'est l'hébergement qu'il faut regarder, pas le code."
+            case "${DERNIER_CURL:-}" in
+              6)  echo "::error::Aucune page ne répond, et le nom ne se résout plus. C'est le DOMAINE ou ses DNS — registraire, pas hébergeur, pas code." ;;
+              7)  echo "::error::Aucune page ne répond : la connexion est refusée. Le serveur web est arrêté ou le port est fermé — c'est l'hébergement." ;;
+              28) echo "::error::Aucune page ne répond : délai dépassé. La machine ne répond pas ou le port est filtré — c'est l'hébergement." ;;
+              *)  echo "::error::Aucune page ne répond. Le serveur est injoignable — c'est l'hébergement qu'il faut regarder, pas le code." ;;
+            esac
             exit 1
           fi
 
