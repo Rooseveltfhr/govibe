@@ -116,6 +116,20 @@ jobs:
           TLS=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --insecure "https://$HOTE/" 2>/dev/null)
           echo "  https sans vérifier le certificat → ${TLS:-aucune réponse}"
           echo "  détail TLS : $(curl -sS -o /dev/null --max-time 20 "https://$HOTE/" 2>&1 | head -1)"
+
+          # Qui répond, au juste ? Un serveur fraîchement monté sert souvent
+          # une page d'accueil d'hébergeur avec un 200 tout aussi franc que le
+          # vrai site. Réparer le certificat suffit dans un cas ; dans l'autre
+          # il faut encore y déployer l'application.
+          TITRE=$(curl -sSL --max-time 25 --insecure "https://$HOTE/" 2>/dev/null \
+                  | tr -d '\n' | grep -oiE '<title>[^<]*' | head -1 | cut -c8-120)
+          echo "  titre de la page servie : ${TITRE:-(aucun)}"
+
+          case "$(printf '%s' "$TITRE" | tr '[:upper:]' '[:lower:]')" in
+            *govibe*) echo "  → c'est bien l'application GOVIBE qui répond." ;;
+            "")       echo "  → page sans titre : impossible de dire qui répond." ;;
+            *)        echo "  → ATTENTION : ce n'est pas GOVIBE qui répond, mais « ${TITRE} »." ;;
+          esac
           echo
 
           sonder "/"                        "accueil"
