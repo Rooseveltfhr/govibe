@@ -48,6 +48,8 @@ jobs:
           DEBOUT=0
           TOTAL=0
           DERNIER_CURL=""
+          APPLI="inconnu"
+          SANS_TLS="non"
 
           # « Injoignable » ne suffit pas : un nom qui ne se résout plus, un
           # serveur qui refuse la connexion et un port filtré se soignent à
@@ -74,6 +76,17 @@ jobs:
             sortie=$(curl -sS -o /dev/null -w '%{http_code} %{time_total}' \
                           --max-time 45 "$BASE$chemin" 2>/dev/null)
             curlcode=$?
+
+            # Quand seul le certificat bloque, toutes les pages rendraient le
+            # même défaut et l'on n'apprendrait rien de l'application. On
+            # repasse alors sans vérifier, pour savoir si les pages EXISTENT —
+            # le défaut de certificat reste dit par l'épreuve de connexion.
+            if [ "$curlcode" = "60" ] || [ "$curlcode" = "35" ]; then
+              sortie=$(curl -sS -o /dev/null -w '%{http_code} %{time_total}' \
+                            --max-time 45 --insecure "$BASE$chemin" 2>/dev/null)
+              curlcode=$?
+              SANS_TLS="oui"
+            fi
 
             read -r code temps <<< "${sortie:-000 0}"
             [ -n "$code" ] || code="000"
@@ -125,10 +138,21 @@ jobs:
                   | tr -d '\n' | grep -oiE '<title>[^<]*' | head -1 | cut -c8-120)
           echo "  titre de la page servie : ${TITRE:-(aucun)}"
 
+          # « govibeht.com » CONTIENT « govibe » : chercher cette sous-chaîne
+          # prenait la page de garde de l'hébergeur — dont le titre est
+          # justement le nom de domaine — pour l'application. L'application,
+          # elle, titre « GOVIBE Innovation Hub ». On exige donc la marque,
+          # pas le domaine.
           case "$(printf '%s' "$TITRE" | tr '[:upper:]' '[:lower:]')" in
-            *govibe*) echo "  → c'est bien l'application GOVIBE qui répond." ;;
-            "")       echo "  → page sans titre : impossible de dire qui répond." ;;
-            *)        echo "  → ATTENTION : ce n'est pas GOVIBE qui répond, mais « ${TITRE} »." ;;
+            *"innovation hub"*)
+              echo "  → c'est bien l'application GOVIBE qui répond."
+              APPLI="oui" ;;
+            "")
+              echo "  → page sans titre : impossible de dire qui répond."
+              APPLI="inconnu" ;;
+            *)
+              echo "  → ATTENTION : ce n'est PAS l'application, mais une page titrée « ${TITRE} »."
+              APPLI="non" ;;
           esac
           echo
 
@@ -150,12 +174,22 @@ jobs:
           # Un site entièrement injoignable et un site qui sert des erreurs sur
           # une page ne demandent pas le même geste : le premier relève de
           # l'hébergement, le second du code. Le résumé le dit avant tout.
+          # Le certificat et l'application sont deux pannes distinctes, et elles
+          # peuvent tenir ensemble. Les annoncer séparément évite de croire
+          # qu'un seul geste suffira.
+          if [ "$SANS_TLS" = "oui" ]; then
+            echo "::error::Le certificat de $HOTE est invalide (auto-signé) : le visiteur voit un avertissement de sécurité au lieu du site. Les pages ci-dessus ont été sondées SANS vérifier le certificat."
+          fi
+
+          if [ "$APPLI" = "non" ]; then
+            echo "::error::Ce n'est pas l'application GOVIBE qui est servie sur cet hôte, mais une page de garde. Installer un certificat ne suffira pas : il faut aussi y déployer l'application."
+            exit 1
+          fi
+
           if [ "$DEBOUT" -eq 0 ]; then
-            # Si la même machine répond en clair ou sans vérification du
-            # certificat, elle n'est pas morte : c'est le certificat.
             case "${CLAIR:-}${TLS:-}" in
               *[2-5][0-9][0-9]*)
-                echo "::error::Le serveur RÉPOND, mais pas en HTTPS vérifiable : le certificat de $HOTE est invalide ou expiré. Le visiteur voit un avertissement de sécurité. C'est le certificat qu'il faut renouveler, pas la machine."
+                echo "::error::Le serveur RÉPOND mais aucune page n'aboutit. Le serveur web tourne : c'est l'application qu'il faut regarder."
                 exit 1
                 ;;
             esac
@@ -171,6 +205,11 @@ jobs:
 
           if [ "$ECHEC" -ne 0 ]; then
             echo "::error::Le serveur répond, mais $ECHEC page(s) sont en erreur. Le site tourne : c'est l'application qu'il faut regarder."
+            exit 1
+          fi
+
+          if [ "$SANS_TLS" = "oui" ]; then
+            echo "Les pages répondent, mais seulement sans vérifier le certificat."
             exit 1
           fi
 
