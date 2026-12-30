@@ -283,3 +283,6 @@ button.btn-ghost, .btn-ghost { background: transparent; }
 .empty .empty-t { font-family: var(--font-display); text-transform: uppercase; font-size: 1.5rem; margin-bottom: 10px; color: #fff; letter-spacing: .03em; }
 .on-light .empty .empty-t { color: #000; }
 .on-light .card .tag { color: #7a5a0e; }
+/* État vide sur fond clair */
+.on-light .empty { color: var(--muted-dark); border-color: rgba(18,18,20,.25); }
+.on-light .empty .empty-t, .on-light .empty h3 { color: #121214; }

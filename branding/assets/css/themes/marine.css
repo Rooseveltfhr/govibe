@@ -1,0 +1,34 @@
+/* Thème « Marine & blanc » — fond bleu marine plat, texte blanc, un seul accent rouge. Chargé APRÈS modules.css. */
+:root{--black:#0b2545;--ink:#0f2f57;--paper:#f4f6fa;--gold:#ff7b8b;--gold-2:#ff7b8b;--gold-grad:linear-gradient(#c8102e,#c8102e);--line:rgba(255,255,255,.14)}
+body{background:#0b2545}.hero::before,.hero::after,.page-hero::before{display:none}
+.gold-text{background:none!important;-webkit-text-fill-color:#ff7b8b;color:#ff7b8b}
+.btn-gold{background:#c8102e;color:#fff;box-shadow:none}.hero-badge{background:rgba(11,37,69,.9);border-color:rgba(255,255,255,.35)}.hero-badge b{color:#fff}
+.pill-row li{border-color:rgba(255,255,255,.4);color:#fff}.stat{background:#0b2545}.stats{background:rgba(255,255,255,.12)}
+.stat .num{background:none;-webkit-text-fill-color:#fff;color:#fff}.site-header.scrolled{background:rgba(11,37,69,.92)}
+.ribbon{background:#c8102e}.brand .mark{background:#fff;color:#0b2545}.lang-switch button.on{background:#fff;color:#0b2545}
+.kicker{color:#ff7b8b}.kicker::before{background:#ff7b8b}.nav-links a::after{background:#ff7b8b}
+/* Sections claires : pas de doré, accent rouge sobre */
+.on-light .kicker{color:#a50d26}.on-light .kicker::before{background:#a50d26}
+.on-light .card .tag{color:#a50d26}
+.btn-ghost{border-color:rgba(255,255,255,.45)}
+.site-footer{background:#08193a}
+/* Retrait des derniers dorés et dégradés héritées de la palette d'origine */
+.on-light .share-label,.on-light .note a,.on-light cite,.on-light .quote-band cite,.quote-band.on-light cite,.on-light .card .more{color:#a50d26}
+.on-light .kicker::before{background:#a50d26}
+.post-head::before{display:none}
+.pdf-cta{border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.06)}
+.f-group input:focus,.f-group select:focus,.f-group textarea:focus{border-color:#ff7b8b;background:rgba(255,255,255,.06)}
+.badge{border-color:rgba(255,255,255,.35);color:#fff}
+.cm-promo{background:#0b2545;border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12)}
+.news-band{background:#0b2545}
+.form-card{background:rgba(255,255,255,.05)}
+/* Pages campagne / mouvement (spécificité > campaign.css, chargé après) */
+body.campaign,body.campaign .cm-hero,body.campaign .mv-hero{background:#0b2545}
+body.campaign .cm-share{background:#0f2f57}
+body.campaign .cm-join{background:#c8102e}
+body.campaign .kicker{color:#ff7b8b}
+body.campaign{--blue-deep:#0b2545;--blue:#0f2f57}
+/* Zones claires de la campagne + pied de page */
+body.campaign .cm-next .kicker,body.campaign .mv-cta .kicker,body.campaign .cm-next-wrap .kicker{color:#a50d26}
+.on-light .gold-text,.on-light blockquote .gold-text{-webkit-text-fill-color:#a50d26;color:#a50d26}
+.footer-bottom,.footer-bottom span{color:rgba(255,255,255,.72)}
