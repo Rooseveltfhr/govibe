@@ -139,6 +139,16 @@ class Abonnement extends Model
             : $debut->copy()->addMonth()->subDay();
     }
 
+    protected static function booted(): void
+    {
+        // Le site suit tout de suite : l'attente d'une ancienne panne ne vaut plus.
+        static::updated(function (self $a) {
+            if ($a->wasChanged(['statut', 'renouvellement_auto', 'resiliation_effective_le'])) {
+                $a->compteHebergement()->whereNotNull('cree_le')->update(['prochaine_tentative_le' => null, 'tentatives' => 0]);
+            }
+        });
+    }
+
     public function compteHebergement(): HasOne
     {
         return $this->hasOne(CompteHebergement::class);
@@ -152,7 +162,9 @@ class Abonnement extends Model
 
     public function derniereSuspension(): ?EvenementAbonnement
     {
-        return EvenementAbonnement::where('abonnement_id', $this->id)->where('statut_apres', 'suspendu')->latest('id')->first();
+        return EvenementAbonnement::where('abonnement_id', $this->id)->where('statut_apres', 'suspendu')
+            // Une résiliation ou un formulaire renvoyé n'est pas une nouvelle coupure.
+            ->where(fn ($q) => $q->whereNull('statut_avant')->orWhere('statut_avant', '!=', 'suspendu'))->latest('id')->first();
     }
 
     /** Le service doit tourner : en règle, et pas résilié au-delà de la période payée. */

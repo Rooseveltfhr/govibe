@@ -46,18 +46,22 @@ class HebergementAdminController extends Controller
         $change = $serveur->hote !== $valide['hote'] || $serveur->utilisateur !== $valide['utilisateur'] || $serveur->port !== (int) $valide['port'];
         $cle = trim((string) ($valide['cle'] ?? '')) ?: ($change ? null : $serveur->cle);
 
-        $serveur->fill(['cle' => $cle, 'actif' => false] + $valide)->save();
+        $serveur->fill(['cle' => $cle, 'actif' => false] + $valide);
 
         if (! $request->boolean('actif')) {
+            $serveur->save();
+
             return back()->with('success', "{$serveur->nom} enregistré. Il ne reçoit pas de nouveaux comptes.");
         }
 
-        // Ouvert seulement s'il répond : sinon les commandes payées s'y perdraient.
-        if ($erreur = $this->essayer($serveur, $remarques)) {
+        // Ouvert seulement s'il répond. Rien n'est enregistré avant la réponse :
+        // un serveur ouvert ne manque pas les commandes payées pendant l'essai.
+        $erreur = $this->essayer($serveur, $remarques);
+        $serveur->fill(['actif' => $erreur === null])->save();
+
+        if ($erreur) {
             return back()->withErrors("Serveur enregistré mais laissé fermé. {$erreur}");
         }
-
-        $serveur->update(['actif' => true]);
 
         return $this->reussi("{$serveur->nom} répond et reçoit les nouveaux comptes.", $remarques);
     }
@@ -67,6 +71,8 @@ class HebergementAdminController extends Controller
         if ($erreur = $this->essayer($serveur, $remarques, $forfaits)) {
             return back()->withErrors($erreur);
         }
+
+        $serveur->save();
 
         return $this->reussi("{$serveur->nom} répond. Forfaits trouvés : ".(implode(', ', $forfaits) ?: 'aucun').'.', $remarques);
     }
@@ -90,6 +96,19 @@ class HebergementAdminController extends Controller
             $doute = $comptes->relancer($compte, $valide['domaine'] ?? null);
 
             return $doute ? "Domaine changé, à vérifier : {$doute} Réessayez sans le changer pour confirmer." : 'Nouvel essai dans la minute.';
+        });
+    }
+
+    public function renvoyer(CompteHebergement $compte, ComptesHebergement $comptes)
+    {
+        return $this->tenter(function () use ($comptes, $compte) {
+            if (! $comptes->envoyerAcces($compte)) {
+                throw new \DomainException('Le message n\'est pas parti. Vérifiez l\'envoi des courriels du site.');
+            }
+
+            $compte->update(['motif' => null]);
+
+            return "Accès renvoyés au client pour {$compte->domaine}.";
         });
     }
 
@@ -134,7 +153,7 @@ class HebergementAdminController extends Controller
             return $e->getMessage();
         }
 
-        $serveur->update(['teste_le' => now()]);
+        $serveur->teste_le = now();
 
         if ($ips && ! in_array($serveur->ip, $ips, true)) {
             $remarques[] = "L'adresse IP {$serveur->ip} n'est pas dans la liste du serveur : ".implode(', ', $ips).'.';

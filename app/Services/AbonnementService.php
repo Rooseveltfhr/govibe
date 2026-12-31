@@ -131,6 +131,10 @@ class AbonnementService
                 throw new \DomainException("La commande {$commande->reference} est annulée.");
             }
 
+            if (! $commande->estPayee() && $plan->essai_jours < 1) {
+                throw new \DomainException("La commande {$commande->reference} n'est plus marquée comme réglée.");
+            }
+
             // « En cours de mise en service » ne dit pas que l'argent est là : il
             // faut un paiement confirmé, ou un agent qui a constaté le règlement.
             $reglee = $commande->payee_le !== null || $commande->paiement?->estReussi();
@@ -389,6 +393,8 @@ class AbonnementService
             $abonnement->forceFill([
                 'periode_fin' => $abonnement->periode_fin?->copy()->addDays($jours),
                 'date_prochaine_facture' => $abonnement->date_prochaine_facture?->copy()->addDays($jours),
+                // Résilié avant la coupure : il a droit aux mêmes jours.
+                'resiliation_effective_le' => $abonnement->resiliation_effective_le?->copy()->addDays($jours),
             ]);
         }
 
@@ -467,6 +473,33 @@ class AbonnementService
         ]);
 
         return $abonnement;
+    }
+
+    /** Un client résilié revient : la facturation reprend après ce qu'il a déjà payé. */
+    public function reprendre(Abonnement $abonnement, ?int $userId = null): Abonnement
+    {
+        return DB::transaction(function () use ($abonnement, $userId) {
+            $abonnement = Abonnement::lockForUpdate()->find($abonnement->id);
+
+            if ($abonnement->renouvellement_auto) {
+                throw new \DomainException('Cet abonnement n\'est pas résilié.');
+            }
+
+            if (Invoice::where('abonnement_id', $abonnement->id)->whereIn('status', ['sent', 'overdue'])->exists()) {
+                throw new \DomainException('Une facture reste à régler : encaissez-la ou annulez-la avant de reprendre.');
+            }
+
+            $avant = $abonnement->statut;
+            $suite = $abonnement->periode_fin?->copy()->addDay();
+
+            $abonnement->forceFill([
+                'statut' => 'actif', 'renouvellement_auto' => true, 'resilie_le' => null, 'resiliation_effective_le' => null, 'motif_resiliation' => null,
+                'date_prochaine_facture' => $suite?->isFuture() ? $suite : today(),
+            ])->save();
+            $this->tracer($abonnement, 'reprise', $avant, 'actif', $userId ? 'agent' : 'systeme', $userId);
+
+            return $abonnement;
+        });
     }
 
     public function changerStatut(Abonnement $abonnement, string $statut, ?int $userId = null): Abonnement

@@ -29,6 +29,12 @@ class DirectAdmin implements PiloteServeur
         $r = $this->appeler('GET', 'CMD_API_SHOW_USER_CONFIG', ['user' => $identifiant]);
 
         if ($this->erreur($r) !== null || ($r['username'] ?? null) !== $identifiant) {
+            // Une erreur ne prouve pas l'absence : un droit manquant y ressemble.
+            // C'est la liste des comptes qui le dit.
+            if (in_array($identifiant, $this->liste($this->appeler('GET', 'CMD_API_SHOW_USERS')), true)) {
+                throw new ServeurException("{$this->serveur->nom} connaît le compte {$identifiant} mais refuse de le montrer.");
+            }
+
             return null;
         }
 
@@ -114,7 +120,7 @@ class DirectAdmin implements PiloteServeur
         $corps = trim($reponse->body());
         $json = json_decode($corps, true);
 
-        if (is_array($json)) {
+        if (is_array($json) && $reponse->successful()) {
             return $json;
         }
 
@@ -160,7 +166,12 @@ class DirectAdmin implements PiloteServeur
             throw new ServeurException($motif, ServeurException::REFUS);
         }
 
-        $lignes = is_array($r['list'] ?? null) ? $r['list'] : (array_is_list($r) ? $r : []);
+        $lignes = $r['list'] ?? $r;
+
+        // Une forme inconnue n'est pas une liste vide.
+        if (! is_array($lignes) || ! array_is_list($lignes)) {
+            throw new ServeurException("{$this->serveur->nom} a donné une liste illisible.");
+        }
 
         return array_values(array_filter($lignes, 'is_string'));
     }

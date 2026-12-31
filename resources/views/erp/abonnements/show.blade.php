@@ -12,6 +12,7 @@
     </div>
 @endif
 
+@include('erp.domaines._messages')
 <a href="{{ route('erp.abonnements.index') }}" class="text-sm text-gray-400 hover:text-red-500 mb-4 inline-block">
     <i class="bi bi-arrow-left"></i> Tous les abonnements
 </a>
@@ -106,7 +107,6 @@
             <div class="content-card">
                 <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-700 font-semibold text-gray-800 dark:text-gray-100">Hébergement</div>
                 <div class="p-5 text-sm space-y-3">
-                    @include('erp.domaines._messages')
                     @if ($compte)
                         <p class="text-gray-700 dark:text-gray-200">{{ $compte->domaine }}, identifiant {{ $compte->identifiant }}. @include('erp.domaines._statut', ['statut' => $compte->statut, 'libelle' => $compte->statut_libelle])</p>
                         <a href="{{ route('erp.hebergement.index') }}" class="btn-secondary w-full text-sm text-center block">Voir les hébergements</a>
@@ -160,6 +160,12 @@
                         <input type="text" name="motif" required maxlength="1000"
                                class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200">
                         <button type="submit" class="btn-secondary w-full text-sm">Résilier</button>
+                    </form>
+                @else
+                    <form method="POST" action="{{ route('erp.abonnements.reprendre', $abonnement) }}" class="space-y-2 pt-2 border-t border-gray-100 dark:border-slate-700"
+                          onsubmit="return confirm('Reprendre cet abonnement ? La facturation redémarre.')">
+                        @csrf
+                        <button type="submit" class="btn-secondary w-full text-sm">Reprendre l'abonnement résilié</button>
                     </form>
                 @endif
             </div>

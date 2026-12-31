@@ -117,6 +117,17 @@ class AbonnementAdminController extends Controller
         return back()->with('success', "Abonnement {$abonnement->reference} résilié. Le service court jusqu'à la fin de la période payée.");
     }
 
+    public function reprendre(Request $request, Abonnement $abonnement)
+    {
+        try {
+            $this->service->reprendre($abonnement, $request->user()->id);
+        } catch (\DomainException $e) {
+            return back()->withErrors($e->getMessage());
+        }
+
+        return back()->with('success', "Abonnement {$abonnement->reference} repris.");
+    }
+
     // ── Catalogue des plans ──────────────────────────────
 
     public function plans()

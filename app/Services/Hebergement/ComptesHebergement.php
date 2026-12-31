@@ -41,13 +41,23 @@ class ComptesHebergement
         }
 
         return DB::transaction(function () use ($commande, $serveur) {
-            CommandeAbonnement::lockForUpdate()->find($commande->id);
+            // Relue sous verrou : un agent a pu l'annuler ou l'activer entre-temps.
+            $fraiche = CommandeAbonnement::lockForUpdate()->find($commande->id);
 
-            if ($deja = CompteHebergement::where('commande_id', $commande->id)->first()) {
-                return $deja;
+            if (! $fraiche->estPayee() || $fraiche->estActivee()) {
+                return null;
             }
 
-            $compte = $this->ouvrir($serveur, (string) $commande->domaine, $commande->plan->forfait_serveur, $commande->email, ['commande_id' => $commande->id]);
+            if ($deja = CompteHebergement::where('commande_id', $commande->id)->first()) {
+                if ($deja->statut !== 'annule') {
+                    return $deja;
+                }
+
+                // Commande rétablie : l'essai annulé reste dans l'historique.
+                $deja->update(['commande_id' => null]);
+            }
+
+            $compte = $this->ouvrir($serveur, (string) $fraiche->domaine, $commande->plan->forfait_serveur, $fraiche->email, ['commande_id' => $fraiche->id]);
             $commande->forceFill(['statut' => 'en_traitement'])->save();
 
             return $compte;
@@ -98,7 +108,11 @@ class ComptesHebergement
             }
 
             $champs = ['statut' => $doute ? 'a_verifier' : 'a_creer', 'domaine' => $domaine, 'motif' => $doute,
-                'confirme' => ! $change && ($compte->confirme || $compte->statut === 'a_verifier')] + $champs;
+                'domaine_douteux' => $doute !== null,
+                // Une panne n'est pas un doute levé : le domaine reste à contrôler.
+                'confirme' => ! $change && ($compte->confirme || $compte->domaine_douteux),
+                // Le nom du forfait a pu être corrigé dans le catalogue.
+                'forfait' => $compte->commande?->plan?->forfait_serveur ?: $compte->abonnement?->plan?->forfait_serveur ?: $compte->forfait] + $champs;
         }
 
         // Une création en cours n'est pas relancée : elle partirait deux fois.
@@ -120,6 +134,27 @@ class ComptesHebergement
         if (! $pris) {
             throw new \DomainException('Ce compte est créé, ou en cours de création : il ne peut plus être annulé ici.');
         }
+    }
+
+    /** Un nouveau lien : l'ancien cesse d'ouvrir la page. */
+    public function envoyerAcces(CompteHebergement $compte): bool
+    {
+        if (! $compte->cree_le || ! $compte->mot_de_passe) {
+            throw new \DomainException('Le mot de passe n\'est plus gardé ici. Changez-le dans DirectAdmin et donnez-le au client.');
+        }
+
+        $jeton = Str::random(48);
+        $compte->update(['jeton_acces' => hash('sha256', $jeton), 'acces_le' => now()]);
+
+        if ($this->alertes->pret($compte->refresh(), $jeton)) {
+            return true;
+        }
+
+        // Sans envoi réussi, le mot de passe est gardé pour le prochain essai.
+        $compte->update(['acces_le' => null, 'motif' => 'Le message d\'accès n\'est pas parti. Renvoyez les accès au client.']);
+        $this->alertes->aVerifier($compte);
+
+        return false;
     }
 
     /** Une création dont la réponse s'est perdue a peut-être abouti : l'oublier laisserait un site sans facture. */
@@ -147,7 +182,7 @@ class ComptesHebergement
         CompteHebergement::where('statut', 'en_cours')->where('en_cours_depuis', '<', now()->subMinutes(15))
             ->update(['statut' => 'a_creer', 'en_cours_depuis' => null]);
 
-        CompteHebergement::whereNotNull('mot_de_passe')->where('cree_le', '<', now()->subDays(config('hebergement.acces_jours')))
+        CompteHebergement::whereNotNull('mot_de_passe')->where('acces_le', '<', now()->subDays(config('hebergement.acces_jours')))
             ->update(['mot_de_passe' => null, 'jeton_acces' => null]);
 
         $faits = 0;
@@ -196,7 +231,13 @@ class ComptesHebergement
         $annulee = $compte->commande?->statut === 'annulee';
 
         if ($annulee && ! $compte->appele_le) {
-            $compte->update(['statut' => 'annule', 'mot_de_passe' => null, 'en_cours_depuis' => null, 'motif' => 'Commande annulée avant la création.']);
+            $this->fermer($compte);
+
+            return;
+        }
+
+        if ($compte->commande && ! $compte->commande->estPayee()) {
+            $this->confier($compte, 'La commande n\'est plus marquée comme payée. Constatez le paiement, puis réessayez.');
 
             return;
         }
@@ -206,7 +247,7 @@ class ComptesHebergement
 
         if ($annulee) {
             $existant ? $this->confierAnnulee($compte)
-                : $compte->update(['statut' => 'annule', 'mot_de_passe' => null, 'en_cours_depuis' => null, 'motif' => 'Commande annulée avant la création.']);
+                : $this->fermer($compte);
 
             return;
         }
@@ -219,8 +260,8 @@ class ComptesHebergement
         // Déjà là : la réponse du premier appel s'était perdue.
         if (! $existant) {
             // Un domaine que nous gérons a déjà été reconnu comme celui du client.
-            if (! $compte->confirme && ! Domaine::geres()->where('nom', $compte->domaine)->exists() && $this->courrier->recuAilleurs($compte->domaine)) {
-                $this->confier($compte, 'Ce domaine reçoit déjà des e-mails ailleurs. Vérifiez qu\'il est bien à ce client, puis réessayez sans le changer.');
+            if (! $compte->confirme && ! Domaine::geres()->where('nom', $compte->domaine)->exists() && $this->courrier->sertAilleurs($compte->domaine, $compte->serveur->ip)) {
+                $this->confier($compte, 'Ce domaine sert déjà ailleurs, pour un site ou des e-mails. Vérifiez qu\'il est bien à ce client, puis réessayez sans le changer.', true);
 
                 return;
             }
@@ -283,7 +324,7 @@ class ComptesHebergement
             'identifiant' => $this->identifiantLibre($serveur, $domaine),
             'domaine' => $domaine, 'forfait' => $forfait, 'email' => $email,
             'mot_de_passe' => $motDePasse,
-            'statut' => $doute ? 'a_verifier' : 'a_creer', 'motif' => $doute,
+            'statut' => $doute ? 'a_verifier' : 'a_creer', 'motif' => $doute, 'domaine_douteux' => $doute !== null,
         ]);
 
         if ($doute) {
@@ -325,8 +366,7 @@ class ComptesHebergement
 
     private function livrer(CompteHebergement $compte): void
     {
-        $jeton = Str::random(48);
-        $fini = ['statut' => 'actif', 'cree_le' => now(), 'jeton_acces' => hash('sha256', $jeton), 'motif' => null,
+        $fini = ['statut' => 'actif', 'cree_le' => now(), 'motif' => null,
             'tentatives' => 0, 'prochaine_tentative_le' => null, 'en_cours_depuis' => null];
 
         try {
@@ -336,8 +376,16 @@ class ComptesHebergement
                 $compte->update($fini + ['abonnement_id' => $abonnement?->id]);
             });
         } catch (\DomainException $e) {
-            if ($compte->commande?->fresh()?->statut === 'annulee') {
+            $commande = $compte->commande?->fresh();
+
+            if ($commande?->statut === 'annulee') {
                 $this->confierAnnulee($compte);
+
+                return;
+            }
+
+            if ($commande && ! $commande->estPayee()) {
+                $this->confier($compte, 'La commande n\'est plus marquée comme payée. Constatez le paiement, puis réessayez.');
 
                 return;
             }
@@ -348,12 +396,19 @@ class ComptesHebergement
             $this->alertes->aVerifier($compte);
         }
 
-        $this->alertes->pret($compte->refresh(), $jeton);
+        $this->envoyerAcces($compte);
     }
 
-    private function confier(CompteHebergement $compte, string $motif): void
+    /** Annulé avant toute création : l'abonnement pourra recevoir un autre compte. */
+    private function fermer(CompteHebergement $compte): void
     {
-        $compte->update(['statut' => 'a_verifier', 'motif' => $motif, 'en_cours_depuis' => null, 'prochaine_tentative_le' => null]);
+        $compte->update(['statut' => 'annule', 'abonnement_id' => null, 'mot_de_passe' => null, 'en_cours_depuis' => null,
+            'motif' => 'Commande annulée avant la création.']);
+    }
+
+    private function confier(CompteHebergement $compte, string $motif, bool $domaineDouteux = false): void
+    {
+        $compte->update(['statut' => 'a_verifier', 'domaine_douteux' => $domaineDouteux, 'motif' => $motif, 'en_cours_depuis' => null, 'prochaine_tentative_le' => null]);
         $this->alertes->aVerifier($compte);
     }
 

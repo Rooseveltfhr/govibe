@@ -17,12 +17,12 @@ class AlerteHebergement
      * Le mot de passe n'est pas dans le message : l'ERP garde une copie de tout
      * courriel envoyé. Le client le lit sur une page qui se ferme seule.
      */
-    public function pret(CompteHebergement $c, string $jeton): void
+    public function pret(CompteHebergement $c, string $jeton): bool
     {
         $m = self::marque($c);
         $v = ['domaine' => $c->domaine, 'ns1' => $c->serveur->ns1, 'ns2' => $c->serveur->ns2, 'jours' => config('hebergement.acces_jours')];
 
-        $this->client($c, $m, $m->mot('Votre hébergement pour :domaine est prêt', $v), [
+        return $this->client($c, $m, $m->mot('Votre hébergement pour :domaine est prêt', $v), [
             $m->mot('Votre identifiant et votre mot de passe vous attendent sur la page ci-dessous. Elle reste ouverte :jours jours : notez-les avant.', $v),
             $m->mot('Pour mettre votre site en ligne, donnez à :domaine ces serveurs de noms : :ns1 et :ns2.', $v),
             $m->mot(Domaine::geres()->where('nom', $c->domaine)->exists()
@@ -63,7 +63,7 @@ class AlerteHebergement
     public function aVerifier(CompteHebergement $c): void
     {
         $this->equipe("Hébergement à vérifier : {$c->domaine}", [
-            $c->cree_le ? "L'état du compte {$c->identifiant} ne suit plus son abonnement." : 'Commande payée, compte non créé.',
+            $c->cree_le ? "Le compte {$c->identifiant} existe et demande votre attention." : 'Commande payée, compte non créé.',
             'Motif : '.$c->motif,
             Marque::lienGovibe('erp.hebergement.index'),
         ]);
@@ -75,10 +75,12 @@ class AlerteHebergement
     }
 
     /** @param array<int, string> $lignes */
-    private function client(CompteHebergement $c, Marque $m, string $sujet, array $lignes, ?array $bouton = null): void
+    private function client(CompteHebergement $c, Marque $m, string $sujet, array $lignes, ?array $bouton = null): bool
     {
         $nom = $c->abonnement?->client?->name ?? $c->commande?->nom_complet ?? '';
-        $this->courriel($c->email, $nom, $sujet, $lignes, $m, $c->id, $bouton);
+
+        // L'adresse d'aujourd'hui : celle de la commande a pu changer.
+        return $this->courriel($c->abonnement?->client?->email ?: $c->email, $nom, $sujet, $lignes, $m, $c->id, $bouton);
     }
 
     /** @param array<int, string> $lignes */
@@ -88,10 +90,17 @@ class AlerteHebergement
     }
 
     /** @param array<int, string> $lignes */
-    private function courriel(string $a, string $nom, string $sujet, array $lignes, Marque $m, ?int $id = null, ?array $bouton = null): void
+    private function courriel(string $a, string $nom, string $sujet, array $lignes, Marque $m, ?int $id = null, ?array $bouton = null): bool
     {
-        DB::afterCommit(fn () => rescue(fn () => $this->notifications->email($a, $nom, $sujet,
-            view('emails.domaine', ['sujet' => $sujet, 'nom' => $nom, 'lignes' => $lignes, 'marque' => $m, 'bouton' => $bouton])->render(),
-            CompteHebergement::class, $id, $m->estVoadix() ? $m->nom() : null)));
+        // Jamais dans une transaction, sauf l'alerte à l'équipe d'une commande
+        // préparée pendant son encaissement : elle attend alors la validation.
+        $parti = true;
+        DB::afterCommit(function () use (&$parti, $a, $nom, $sujet, $lignes, $m, $id, $bouton) {
+            $parti = (bool) rescue(fn () => $this->notifications->email($a, $nom, $sujet,
+                view('emails.domaine', ['sujet' => $sujet, 'nom' => $nom, 'lignes' => $lignes, 'marque' => $m, 'bouton' => $bouton])->render(),
+                CompteHebergement::class, $id, $m->estVoadix() ? $m->nom() : null), false);
+        });
+
+        return $parti;
     }
 }

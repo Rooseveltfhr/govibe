@@ -50,6 +50,8 @@ return new class extends Migration
             $table->string('motif', 500)->nullable();
             // Un agent a vérifié que le domaine est bien celui du client.
             $table->boolean('confirme')->default(false);
+            // C'est le domaine qui fait douter, et non une panne du serveur.
+            $table->boolean('domaine_douteux')->default(false);
             // La création a été demandée au serveur : le compte existe peut-être.
             $table->timestamp('appele_le')->nullable();
             // Suspension ou réouverture sans réponse : l'état réel est inconnu.
@@ -58,6 +60,8 @@ return new class extends Migration
             $table->timestamp('prochaine_tentative_le')->nullable();
             $table->timestamp('en_cours_depuis')->nullable();
             $table->timestamp('cree_le')->nullable();
+            // Dernier envoi réussi du lien d'accès : il ouvre pour quelques jours.
+            $table->timestamp('acces_le')->nullable();
             $table->timestamp('suspendu_le')->nullable();
             $table->timestamps();
 

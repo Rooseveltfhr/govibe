@@ -17,7 +17,7 @@ class CompteHebergement extends Model
     protected $fillable = [
         'uuid', 'serveur_id', 'commande_id', 'abonnement_id', 'identifiant', 'domaine', 'forfait', 'email',
         'mot_de_passe', 'jeton_acces', 'statut', 'motif', 'tentatives', 'prochaine_tentative_le', 'en_cours_depuis',
-        'cree_le', 'suspendu_le', 'confirme', 'appele_le', 'a_relire',
+        'cree_le', 'suspendu_le', 'confirme', 'appele_le', 'a_relire', 'domaine_douteux', 'acces_le',
     ];
 
     protected $casts = [
@@ -28,7 +28,9 @@ class CompteHebergement extends Model
         'cree_le' => 'datetime',
         'suspendu_le' => 'datetime',
         'appele_le' => 'datetime',
+        'acces_le' => 'datetime',
         'confirme' => 'boolean',
+        'domaine_douteux' => 'boolean',
         'a_relire' => 'boolean',
     ];
 

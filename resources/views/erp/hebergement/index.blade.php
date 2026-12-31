@@ -40,6 +40,9 @@
                         @if ($c->motif)<div class="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-xs">{{ $c->motif }}</div>@endif
                         @if ($c->prochaine_tentative_le)<div class="text-xs text-gray-400 mt-1">Nouvel essai le {{ $c->prochaine_tentative_le->format('d/m/Y H:i') }}</div>@endif</td>
                     <td class="px-4 py-3">
+                        @if ($c->cree_le && $c->mot_de_passe)
+                            <form method="POST" action="{{ route('erp.hebergement.renvoyer', $c) }}" class="text-right mb-2">@csrf<button class="{{ $second }}">Renvoyer les accès</button></form>
+                        @endif
                         @if ($c->statut === 'a_verifier' || $c->prochaine_tentative_le)
                             <div class="flex flex-wrap gap-2 justify-end">
                                 <form method="POST" action="{{ route('erp.hebergement.relancer', $c) }}" class="flex gap-2">@csrf
@@ -79,7 +82,7 @@
             <label class="block text-gray-600 dark:text-gray-300">Comptes au maximum <span class="text-xs text-gray-400">(vide = sans limite)</span>
                 <input type="number" min="1" name="capacite" value="{{ $s?->capacite }}" class="{{ $champ }} w-full mt-1"></label>
             <label class="flex items-center gap-2 text-gray-700 dark:text-gray-200"><input type="checkbox" name="actif" value="1" @checked($s?->actif)> Y créer les nouveaux comptes</label>
-            <p class="text-xs text-gray-400 sm:col-span-2">Dans DirectAdmin, créez une login key limitée à l'adresse IP de ce site et à ces commandes : CMD_API_ACCOUNT_USER, CMD_API_SELECT_USERS, CMD_API_SHOW_USER_CONFIG, CMD_API_PACKAGES_USER, CMD_API_SHOW_RESELLER_IPS. Changer l'adresse, le port ou le compte demande de saisir la clé de nouveau.</p>
+            <p class="text-xs text-gray-400 sm:col-span-2">Dans DirectAdmin, créez une login key limitée à l'adresse IP de ce site et à ces commandes : CMD_API_ACCOUNT_USER, CMD_API_SELECT_USERS, CMD_API_SHOW_USER_CONFIG, CMD_API_SHOW_USERS, CMD_API_PACKAGES_USER, CMD_API_SHOW_RESELLER_IPS. Changer l'adresse, le port ou le compte demande de saisir la clé de nouveau.</p>
             <div><button class="btn-primary text-sm">Enregistrer</button></div>
         </form>
     </div>

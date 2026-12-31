@@ -24,6 +24,11 @@ class FauxDirectAdmin
     /** L'action a lieu, la réponse se perd. */
     public bool $perdreReponse = false;
 
+    /** La clé n'a pas le droit de lire un compte. */
+    public bool $lectureRefusee = false;
+
+    public ?\Closure $aLecture = null;
+
     /** Ce qui se passe ailleurs pendant une création. */
     public ?\Closure $pendant = null;
 
@@ -52,6 +57,7 @@ class FauxDirectAdmin
         $commande = basename(parse_url($r->url(), PHP_URL_PATH));
         parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $q);
         $d = $r->data();
+        $this->aLecture && ($this->aLecture)();
 
         if ($r->method() === 'POST') {
             $this->ecritures[] = $commande;
@@ -64,8 +70,9 @@ class FauxDirectAdmin
         $reponse = match ($commande) {
             'CMD_API_PACKAGES_USER' => Http::response(['list' => $this->forfaits]),
             'CMD_API_SHOW_RESELLER_IPS' => Http::response('list[]=203.0.113.7'),
-            'CMD_API_SHOW_USER_CONFIG' => isset($this->comptes[$q['user']])
-                ? Http::response($this->comptes[$q['user']]) : $this->refus('Unable to show user'),
+            'CMD_API_SHOW_USERS' => Http::response(['list' => array_keys($this->comptes)]),
+            'CMD_API_SHOW_USER_CONFIG' => $this->lectureRefusee ? $this->refus('Permission denied') : (isset($this->comptes[$q['user']])
+                ? Http::response($this->comptes[$q['user']]) : $this->refus('Unable to show user')),
             'CMD_API_ACCOUNT_USER' => $this->creer($d),
             'CMD_API_SELECT_USERS' => $this->basculer($d),
         };

@@ -46,7 +46,7 @@ class HebergementTest extends TestCase
         config(['mail.default' => 'array']);
         Mail::swap(new MailManager($this->app));
 
-        $this->mock(CourrierDomaine::class)->shouldReceive('recuAilleurs')->andReturnUsing(function (string $d) {
+        $this->mock(CourrierDomaine::class)->shouldReceive('sertAilleurs')->andReturnUsing(function (string $d) {
             throw_if(in_array('?', $this->mx, true), new ServeurException('DNS muet'));
 
             return in_array($d, $this->mx, true);
@@ -537,6 +537,210 @@ class HebergementTest extends TestCase
             'pilote' => 'manuel', 'passerelle_nom' => 'NatCash', 'montant' => 10, 'devise' => 'USD', 'statut' => 'reussi']);
         $commande->refresh()->paiementReussi($paiement);
         $this->assertContains('Paiement à rembourser : PA-TEST', $this->sujets());
+    }
+
+    // ── Seconde revue ────────────────────────────────────
+
+    public function test_un_resilie_suspendu_qui_paie_retrouve_ses_jours(): void
+    {
+        $compte = $this->livre();
+        $abonnement = $compte->abonnement;
+        $this->travelTo($abonnement->periode_fin->copy()->addDay()->setTime(9, 0));
+        $facture = app(AbonnementService::class)->facturer($abonnement);
+        app(AbonnementService::class)->resilier($abonnement->refresh(), 'fin');
+        $this->travel(22)->days();
+        app(AbonnementService::class)->releverLesImpayes(14);
+        $this->traiter();
+        $this->assertSame('suspendu', $compte->refresh()->statut);
+
+        $this->travel(15)->days();
+        app(AbonnementService::class)->encaisser($facture->refresh());
+        $this->traiter();
+        $this->assertSame('actif', $compte->refresh()->statut);
+        $this->travel(30)->days();
+        $this->traiter();
+        $this->assertSame('suspendu', $compte->refresh()->statut);
+    }
+
+    public function test_un_client_resilie_peut_revenir(): void
+    {
+        $compte = $this->livre();
+        $url = route('erp.abonnements.reprendre', $compte->abonnement);
+        $this->admin()->post($url)->assertSessionHasErrors();
+        app(AbonnementService::class)->resilier($compte->abonnement, 'fin');
+        $this->travel(60)->days();
+        $this->traiter();
+        $this->assertSame('suspendu', $compte->refresh()->statut);
+
+        $this->get(route('erp.abonnements.show', $compte->abonnement))->assertOk()->assertSee('Reprendre');
+        $this->post($url)->assertSessionHas('success');
+        $this->traiter();
+        $this->assertSame(['actif', today()->toDateString()], [$compte->refresh()->statut, $compte->abonnement->refresh()->date_prochaine_facture->toDateString()]);
+
+        app(AbonnementService::class)->facturer($compte->abonnement);
+        app(AbonnementService::class)->resilier($compte->abonnement->refresh(), 'fin');
+        $this->post($url)->assertSessionHasErrors();
+    }
+
+    public function test_une_commande_qui_n_est_plus_payee_n_ouvre_rien(): void
+    {
+        $this->serveur();
+        $compte = $this->payer($commande = $this->commande());
+        $commande->refresh()->forceFill(['statut' => 'nouvelle'])->save();
+        $this->traiter();
+        $this->assertSame(['a_verifier', []], [$compte->refresh()->statut, $this->da->comptes]);
+
+        $commande->forceFill(['statut' => 'paiement_recu'])->save();
+        app(ComptesHebergement::class)->relancer($compte);
+        $this->da->pendant = fn () => CommandeAbonnement::query()->update(['statut' => 'nouvelle']);
+        $this->traiter();
+        $this->assertSame(['a_verifier', null, 0], [$compte->refresh()->statut, $compte->cree_le, Abonnement::count()]);
+    }
+
+    public function test_une_lecture_refusee_ne_fait_pas_croire_a_une_absence(): void
+    {
+        $this->serveur();
+        $compte = $this->payer($this->commande());
+        $this->da->perdreReponse = true;
+        $this->traiter();
+        $this->da->lectureRefusee = true;
+        $this->travel(1)->hours();
+        $this->traiter();
+
+        $this->assertSame(['CMD_API_ACCOUNT_USER'], $this->da->ecritures);
+        $this->admin()->post(route('erp.hebergement.annuler', $compte))->assertSessionHasErrors();
+        $this->assertSame('a_creer', $compte->refresh()->statut);
+    }
+
+    public function test_une_adresse_de_site_compte_comme_un_usage(): void
+    {
+        $dns = new class extends CourrierDomaine
+        {
+            public array $zones = [];
+
+            protected function lire(string $domaine, int $type): array
+            {
+                return $this->zones[$type] ?? [];
+            }
+        };
+
+        $this->assertFalse($dns->sertAilleurs('neuf.com', '203.0.113.7'));
+        $dns->zones = [DNS_A => [['ip' => '203.0.113.7']]];
+        $this->assertFalse($dns->sertAilleurs('chez-nous.com', '203.0.113.7'));
+        foreach ([[DNS_A => [['ip' => '198.51.100.1']]], [DNS_AAAA => [['ipv6' => '2001:db8::1']]], [DNS_MX => [['target' => 'mx.x.com']]]] as $zone) {
+            $dns->zones = $zone;
+            $this->assertTrue($dns->sertAilleurs('pris.com', '203.0.113.7'));
+        }
+    }
+
+    public function test_reessayer_apres_une_panne_controle_encore_le_domaine(): void
+    {
+        $this->serveur();
+        $this->mx = ['sainteanne.com'];
+        $compte = $this->payer($this->commande());
+        $compte->update(['tentatives' => 5]);
+        $this->da->panne = 'coupure';
+        $this->traiter();
+        $this->assertSame('a_verifier', $compte->refresh()->statut);
+
+        $this->da->panne = null;
+        app(ComptesHebergement::class)->relancer($compte);
+        $this->traiter();
+        $this->assertSame(['a_verifier', true, []], [$compte->refresh()->statut, $compte->domaine_douteux, $this->da->comptes]);
+    }
+
+    public function test_une_commande_retablie_apres_annulation_repart(): void
+    {
+        $this->serveur();
+        $compte = $this->payer($commande = $this->commande());
+        $commande->refresh()->forceFill(['statut' => 'annulee'])->save();
+        $this->traiter();
+        $this->assertSame('annule', $compte->refresh()->statut);
+
+        $this->admin()->patch(route('erp.commandes.update', $commande), ['statut' => 'paiement_recu']);
+        $this->traiter();
+        $this->assertSame(['annule', 'actif'], CompteHebergement::orderBy('id')->pluck('statut')->all());
+    }
+
+    public function test_corriger_le_forfait_du_plan_debloque_la_commande(): void
+    {
+        $this->serveur();
+        $this->plan->update(['forfait_serveur' => 'Strat']);
+        $compte = $this->payer($this->commande());
+        $this->traiter();
+        $this->assertSame('a_verifier', $compte->refresh()->statut);
+
+        $this->plan->update(['forfait_serveur' => 'start']);
+        app(ComptesHebergement::class)->relancer($compte->fresh());
+        $this->traiter();
+        $this->assertSame('actif', $compte->refresh()->statut);
+    }
+
+    public function test_une_commande_annulee_ailleurs_n_est_pas_remise_en_cours(): void
+    {
+        $this->serveur();
+        $vieille = $this->commande(['statut' => 'paiement_recu']);
+        CommandeAbonnement::query()->update(['statut' => 'annulee']);
+
+        $this->assertNull(app(ComptesHebergement::class)->preparerCommande($vieille));
+        $this->assertSame('annulee', $vieille->fresh()->statut);
+    }
+
+    public function test_un_paiement_efface_l_attente_et_un_formulaire_renvoye_ne_bloque_pas(): void
+    {
+        $compte = $this->livre();
+        $abonnement = $compte->abonnement;
+        $this->travelTo($abonnement->periode_fin->copy()->addDay()->setTime(9, 0));
+        $facture = app(AbonnementService::class)->facturer($abonnement);
+        $this->travel(22)->days();
+        app(AbonnementService::class)->releverLesImpayes(14);
+        $this->traiter();
+        app(AbonnementService::class)->changerStatut($abonnement->refresh(), 'suspendu', User::factory()->create()->id);
+        $compte->refresh()->update(['prochaine_tentative_le' => now()->addHours(6), 'tentatives' => 9]);
+
+        app(AbonnementService::class)->encaisser($facture->refresh());
+        $this->traiter();
+        $this->assertSame('actif', $compte->refresh()->statut);
+    }
+
+    public function test_un_message_d_acces_perdu_se_renvoie(): void
+    {
+        $this->serveur();
+        $compte = $this->payer($this->commande());
+        $url = route('erp.hebergement.renvoyer', $compte);
+        Mail::shouldReceive('html')->andThrow(new \RuntimeException('SMTP'));
+        $this->traiter();
+        $this->assertSame(['actif', null], [$compte->refresh()->statut, $compte->acces_le]);
+        $this->assertStringContainsString('pas parti', $compte->motif);
+        $this->admin()->post($url)->assertSessionHasErrors();
+
+        // Tant qu'il n'est pas parti, le mot de passe est gardé.
+        $this->travel(9)->days();
+        $this->traiter();
+        $this->assertNotNull($compte->refresh()->mot_de_passe);
+
+        Mail::swap(new MailManager($this->app));
+        $compte->abonnement->client->update(['email' => 'nouvelle@sainteanne.ht']);
+        $this->post($url)->assertSessionHas('success');
+        $message = Mail::getSymfonyTransport()->messages()->last()->getOriginalMessage();
+        $this->assertSame('nouvelle@sainteanne.ht', $message->getTo()[0]->getAddress());
+        preg_match('#https?://[^"]*hosting-access/[A-Za-z0-9]{48}#', $message->getHtmlBody(), $lien);
+        $this->get($lien[0])->assertOk()->assertSee($compte->mot_de_passe);
+
+        $compte->update(['mot_de_passe' => null]);
+        $this->post($url)->assertSessionHasErrors();
+    }
+
+    public function test_un_serveur_ouvert_le_reste_pendant_l_essai(): void
+    {
+        $serveur = $this->serveur();
+        $vu = null;
+        $this->da->aLecture = function () use (&$vu) {
+            $vu = ServeurHebergement::disponible()?->id;
+        };
+        $this->admin()->put(route('erp.hebergement.serveurs.update', $serveur), ['capacite' => 50, 'actif' => 1, 'cle' => ''] + $serveur->only('nom', 'hote', 'port', 'utilisateur', 'ip', 'ns1', 'ns2'))
+            ->assertSessionHasNoErrors();
+        $this->assertSame([$serveur->id, 50, true], [$vu, $serveur->refresh()->capacite, $serveur->actif]);
     }
 
     // ── Ce que voit le client ────────────────────────────

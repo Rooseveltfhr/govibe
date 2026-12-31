@@ -468,6 +468,7 @@ Route::prefix('erp')->name('erp.')->group(function () {
             Route::post('/abonnements/{abonnement}', [HebergementAdminController::class, 'creer'])->name('creer');
             Route::post('/comptes/{compte}/relancer', [HebergementAdminController::class, 'relancer'])->name('relancer');
             Route::post('/comptes/{compte}/annuler', [HebergementAdminController::class, 'annuler'])->name('annuler');
+            Route::post('/comptes/{compte}/renvoyer', [HebergementAdminController::class, 'renvoyer'])->name('renvoyer');
         });
 
         // ── Abonnements et catalogue de plans ─────────────
@@ -482,6 +483,7 @@ Route::prefix('erp')->name('erp.')->group(function () {
             Route::post('/{abonnement}/facturer', [AbonnementAdminController::class, 'facturer'])->name('facturer');
             Route::patch('/{abonnement}/statut', [AbonnementAdminController::class, 'changerStatut'])->name('statut');
             Route::post('/{abonnement}/resilier', [AbonnementAdminController::class, 'resilier'])->name('resilier');
+            Route::post('/{abonnement}/reprendre', [AbonnementAdminController::class, 'reprendre'])->name('reprendre');
         });
 
         // ── Transactions et configuration des passerelles ─
