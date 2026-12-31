@@ -135,12 +135,14 @@
           action="{{ route('abonnements.store', $plan) }}" enctype="multipart/form-data">
       @csrf
       <input type="hidden" name="cycle" value="{{ $cycle }}">
+      <input type="hidden" name="montant_vu" value="{{ $montants['ttc'] }}">
 
       <div>
         @if ($errors->any())
           <div class="cm-bloc cm-alerte" style="border-color:#fde68a">
             <strong>Votre commande n'a pas été enregistrée.</strong>
             Corrigez les champs signalés ci-dessous, puis renvoyez-la.
+            @error('montant_vu')<br>{{ $message }}@enderror
           </div>
         @endif
 
@@ -221,6 +223,16 @@
                      placeholder="monentreprise.com" autocapitalize="none" spellcheck="false" required>
               @error('domaine')<p class="cm-erreur">{{ $message }}</p>@enderror
             </div>
+
+          @elseif ($plan->service !== 'domaine')
+            @if (\App\Models\Plan::catalogue()[$plan->service]['domaine_requis'] ?? false)
+              <div class="cm-champ">
+                <label for="domaine">Nom de domaine concerné <span class="cm-req">*</span></label>
+                <input type="text" id="domaine" name="domaine" value="{{ old('domaine') }}"
+                       placeholder="monentreprise.com" autocapitalize="none" spellcheck="false" required>
+                @error('domaine')<p class="cm-erreur">{{ $message }}</p>@enderror
+              </div>
+            @endif
 
           @else
             <div class="cm-champ">

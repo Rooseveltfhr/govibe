@@ -32,7 +32,7 @@ class EntetesSecurite
         // valider un règlement d'un simple clic.
         $reponse->headers->set(
             'X-Frame-Options',
-            $request->is('erp', 'erp/*', 'portail', 'portail/*') ? 'DENY' : 'SAMEORIGIN'
+            $request->is('erp', 'erp/*', 'portail', 'portail/*') || $request->routeIs('voadix.*.portail.*') ? 'DENY' : 'SAMEORIGIN'
         );
 
         $this->hsts($request, $reponse);

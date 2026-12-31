@@ -21,7 +21,13 @@ $sl=['draft'=>'Brouillon','sent'=>'Envoyée','paid'=>'Payée','overdue'=>'Échus
         <a href="{{ route('erp.invoices.pdf',$invoice) }}" class="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-xl text-sm text-gray-600 hover:bg-gray-50 transition-colors">
             <i class="bi bi-download"></i> PDF
         </a>
-        @if($invoice->status !== 'paid')
+        @if($invoice->status === 'draft')
+        <form action="{{ route('erp.invoices.envoyer',$invoice) }}" method="POST">
+            @csrf @method('PATCH')
+            <button type="submit" class="btn-primary text-sm"><i class="bi bi-send mr-1"></i> Envoyer au client</button>
+        </form>
+        @endif
+        @if(!in_array($invoice->status, ['paid','cancelled']))
         <form action="{{ route('erp.invoices.mark-paid',$invoice) }}" method="POST">
             @csrf @method('PATCH')
             <button type="submit" class="btn-gold text-sm">
@@ -89,8 +95,8 @@ $sl=['draft'=>'Brouillon','sent'=>'Envoyée','paid'=>'Payée','overdue'=>'Échus
                     <tr>
                         <td class="py-3 px-3 text-gray-700 dark:text-gray-300">{{ $item->description }}</td>
                         <td class="py-3 px-3 text-center text-gray-500">{{ $item->quantity }}</td>
-                        <td class="py-3 px-3 text-right text-gray-500">HTG {{ number_format($item->unit_price,2,'.',',') }}</td>
-                        <td class="py-3 px-3 text-right font-semibold text-gray-800 dark:text-white">HTG {{ number_format($item->total,2,'.',',') }}</td>
+                        <td class="py-3 px-3 text-right text-gray-500">{{ number_format($item->unit_price,2,'.',',') }} {{ $invoice->devise }}</td>
+                        <td class="py-3 px-3 text-right font-semibold text-gray-800 dark:text-white">{{ number_format($item->total,2,'.',',') }} {{ $invoice->devise }}</td>
                     </tr>
                     @endforeach
                 </tbody>
@@ -101,23 +107,23 @@ $sl=['draft'=>'Brouillon','sent'=>'Envoyée','paid'=>'Payée','overdue'=>'Échus
                 <div class="w-64 space-y-1.5 text-sm">
                     <div class="flex justify-between text-gray-500">
                         <span>Sous-total</span>
-                        <span>HTG {{ number_format($invoice->subtotal,2,'.',',') }}</span>
+                        <span>{{ number_format($invoice->subtotal,2,'.',',') }} {{ $invoice->devise }}</span>
                     </div>
                     @if($invoice->tax_rate > 0)
                     <div class="flex justify-between text-gray-500">
                         <span>Taxe ({{ $invoice->tax_rate }}%)</span>
-                        <span>HTG {{ number_format($invoice->tax_amount,2,'.',',') }}</span>
+                        <span>{{ number_format($invoice->tax_amount,2,'.',',') }} {{ $invoice->devise }}</span>
                     </div>
                     @endif
                     @if($invoice->discount > 0)
                     <div class="flex justify-between text-gray-500">
                         <span>Remise</span>
-                        <span>- HTG {{ number_format($invoice->discount,2,'.',',') }}</span>
+                        <span>- {{ number_format($invoice->discount,2,'.',',') }} {{ $invoice->devise }}</span>
                     </div>
                     @endif
                     <div class="flex justify-between font-bold text-gray-800 dark:text-white text-base pt-2 border-t border-gray-200 dark:border-slate-600">
                         <span>Total dû</span>
-                        <span style="color:#d4a017">HTG {{ number_format($invoice->total,2,'.',',') }}</span>
+                        <span style="color:#d4a017">{{ number_format($invoice->total,2,'.',',') }} {{ $invoice->devise }}</span>
                     </div>
                     @if($invoice->status === 'paid')
                     <div class="mt-3 text-center">
@@ -146,7 +152,7 @@ $sl=['draft'=>'Brouillon','sent'=>'Envoyée','paid'=>'Payée','overdue'=>'Échus
                 <a href="{{ route('erp.invoices.pdf',$invoice) }}" class="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-700 rounded-xl transition-colors">
                     <i class="bi bi-file-pdf text-red-500"></i> Télécharger PDF
                 </a>
-                @if($invoice->status !== 'paid')
+                @if(!in_array($invoice->status, ['paid','cancelled']))
                 <form action="{{ route('erp.invoices.mark-paid',$invoice) }}" method="POST">
                     @csrf @method('PATCH')
                     <button type="submit" class="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
@@ -168,7 +174,7 @@ $sl=['draft'=>'Brouillon','sent'=>'Envoyée','paid'=>'Payée','overdue'=>'Échus
             <dl class="space-y-2 text-sm">
                 <div class="flex justify-between">
                     <dt class="text-gray-400">Montant TTC</dt>
-                    <dd class="font-bold text-gray-800 dark:text-white">HTG {{ number_format($invoice->total,0,'.',',') }}</dd>
+                    <dd class="font-bold text-gray-800 dark:text-white">{{ number_format($invoice->total,0,'.',',') }} {{ $invoice->devise }}</dd>
                 </div>
                 <div class="flex justify-between">
                     <dt class="text-gray-400">Statut</dt>
@@ -178,6 +184,12 @@ $sl=['draft'=>'Brouillon','sent'=>'Envoyée','paid'=>'Payée','overdue'=>'Échus
                     <dt class="text-gray-400">Client</dt>
                     <dd class="text-gray-700 dark:text-gray-300">{{ $invoice->client->name ?? '—' }}</dd>
                 </div>
+                @foreach($invoice->paiements->sortByDesc('id') as $p)
+                <div class="flex justify-between gap-3">
+                    <dt class="text-gray-400">{{ $p->passerelle_nom }}</dt>
+                    <dd><a class="text-blue-600 hover:underline" href="{{ route('erp.transactions.show', $p) }}">{{ $p->reference }}</a> · {{ $p->statut_libelle }}</dd>
+                </div>
+                @endforeach
                 <div class="flex justify-between">
                     <dt class="text-gray-400">Créée le</dt>
                     <dd class="text-gray-700 dark:text-gray-300">{{ $invoice->created_at->format('d/m/Y') }}</dd>

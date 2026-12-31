@@ -4,7 +4,9 @@
 
 server {
     listen 80;
-    server_name govibeht.com www.govibeht.com;
+    # VOADIX partage la même application : même dossier, second domaine. Quand son
+    # DNS pointe ici : certbot --nginx -d voadix.com -d www.voadix.com
+    server_name govibeht.com www.govibeht.com voadix.com www.voadix.com;
     root /var/www/govibe/public;
     index index.php;
 

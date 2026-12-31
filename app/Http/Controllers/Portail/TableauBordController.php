@@ -7,30 +7,38 @@ use App\Models\Abonnement;
 use App\Models\Booking;
 use App\Models\CommandeAbonnement;
 use App\Models\DemandeAgentIa;
+use App\Models\Domaine;
 use App\Models\InscriptionSession;
-use App\Models\Invoice;
+use App\Services\Factures\FacturesClient;
+use App\Support\Marque;
 
 class TableauBordController extends Controller
 {
+    public function __construct(private FacturesClient $factures) {}
+
     /**
-     * Le portail rassemble ce que le client a avec GOVIBE, toutes unités
-     * d'affaires confondues : un seul compte, une seule facturation.
+     * Le portail GOVIBE rassemble toutes les unités d'affaires. Celui de
+     * VOADIX ne montre que ce que VOADIX vend : ailleurs, le client n'a pas à
+     * découvrir ses formations ou ses réservations sous une autre marque.
      */
     public function index()
     {
         $compte = auth('client')->user();
         $clientId = $compte->client_id;
+        $factures = $this->factures->pour($clientId)->latest('issued_date')->take(5)->get();
 
-        $factures = Invoice::where('client_id', $clientId)->latest('issued_date')->take(5)->get();
-
-        return view('portail.tableau-bord', [
+        return view(Marque::courante()->vue('portail.tableau-bord'), [
             'compte' => $compte,
             'client' => $compte->client,
             'factures' => $factures,
-            'aRegler' => Invoice::where('client_id', $clientId)
-                ->whereNotIn('status', ['paid', 'payee', 'cancelled', 'annulee'])
-                ->sum('total'),
+            'objets' => $this->factures->objets($factures),
+            // Un total par devise : additionner des gourdes et des dollars
+            // donnerait un montant que personne ne doit.
+            'aRegler' => $this->factures->pour($clientId)->whereIn('status', ['sent', 'overdue'])
+                ->selectRaw('devise, SUM(total) as somme')->groupBy('devise')->orderBy('devise')->pluck('somme', 'devise'),
             'services' => $this->servicesDuClient($clientId),
+            'aRenouveler' => Domaine::geres()->where('client_id', $clientId)
+                ->whereBetween('expire_le', [now(), now()->addDays(31)])->orderBy('expire_le')->limit(10)->get(),
         ]);
     }
 
@@ -38,7 +46,7 @@ class TableauBordController extends Controller
     {
         $compte = auth('client')->user();
 
-        return view('portail.services', [
+        return view(Marque::courante()->vue('portail.services'), [
             'compte' => $compte,
             'services' => $this->servicesDuClient($compte->client_id),
         ]);
@@ -47,11 +55,12 @@ class TableauBordController extends Controller
     public function factures()
     {
         $compte = auth('client')->user();
+        $factures = $this->factures->pour($compte->client_id)->latest('issued_date')->paginate(20);
 
-        return view('portail.factures', [
+        return view(Marque::courante()->vue('portail.factures'), [
             'compte' => $compte,
-            'factures' => Invoice::where('client_id', $compte->client_id)
-                ->latest('issued_date')->paginate(20),
+            'factures' => $factures,
+            'objets' => $this->factures->objets($factures->getCollection()),
         ]);
     }
 
@@ -61,13 +70,20 @@ class TableauBordController extends Controller
      */
     private function servicesDuClient(int $clientId): array
     {
-        $abonnements = Abonnement::where('client_id', $clientId)->latest()->get()
+        $m = Marque::courante();
+        $voadix = $m->estVoadix();
+        $nomService = fn (string $service, string $defaut) => $voadix && ($a = Marque::adresse($service))
+            ? __("voadix.pages.{$a}.menu") : $defaut;
+
+        $abonnements = Abonnement::with(['plan', 'compteHebergement'])->where('client_id', $clientId)->when($voadix, fn ($q) => $q->whereIn('service', $m->services()))->latest()->get()
             ->map(fn ($a) => [
-                'unite' => 'Abonnements',
+                'unite' => $nomService($a->service, 'Abonnements'),
                 'icone' => 'fa-arrows-rotate',
-                'titre' => $a->plan_nom,
-                'detail' => $a->cycle_libelle.' · '.number_format($a->montant_ttc, 2, ',', ' ').' '.$a->devise,
-                'statut' => $a->statut_libelle,
+                'titre' => $voadix ? ($a->plan?->traduit('nom', $m->langue) ?? $a->plan_nom) : $a->plan_nom,
+                'detail' => $voadix
+                    ? __("voadix.{$a->cycle}").' · '.$m->prix($a->montant_ttc, $a->devise)
+                    : $a->cycle_libelle.' · '.number_format($a->montant_ttc, 2, ',', ' ').' '.$a->devise,
+                'statut' => $m->mot($a->statut_libelle),
                 'etat' => match ($a->statut) {
                     'actif', 'essai' => 'actif',
                     'resilie', 'expire' => 'termine',
@@ -75,18 +91,22 @@ class TableauBordController extends Controller
                 },
                 'date' => $a->created_at,
                 'reference' => $a->reference,
+                'hebergement' => $a->compteHebergement?->cree_le ? $a->compteHebergement : null,
             ]);
 
         // Les commandes figurent à côté des abonnements : entre le règlement et
         // la mise en service il s'écoule des heures, et le client doit voir que
         // sa commande existe au lieu d'un portail vide.
-        $commandes = CommandeAbonnement::where('client_id', $clientId)->latest()->get()
+        $commandes = CommandeAbonnement::with('plan')->where('client_id', $clientId)
+            // Mise en service, une commande apparaît déjà comme abonnement.
+            ->when($voadix, fn ($q) => $q->whereIn('service', $m->services())->whereNull('abonnement_id'))->latest()->get()
             ->map(fn ($c) => [
-                'unite' => 'Commandes',
+                'unite' => $voadix ? __('voadix.compte.commande') : 'Commandes',
                 'icone' => 'fa-bag-shopping',
-                'titre' => $c->plan_nom,
-                'detail' => $c->service_libelle.' · '.$c->montant_affiche,
-                'statut' => $c->statut_libelle,
+                'titre' => $voadix ? ($c->plan?->traduit('nom', $m->langue) ?? $c->plan_nom) : $c->plan_nom,
+                'detail' => $nomService($c->service, $c->service_libelle).' · '
+                    .($voadix ? $m->prix($c->montant_a_payer, $c->devise_paiement) : $c->montant_affiche),
+                'statut' => $m->mot($c->statut_libelle),
                 'etat' => match ($c->statut) {
                     'livree' => 'actif',
                     'annulee' => 'termine',
@@ -95,6 +115,26 @@ class TableauBordController extends Controller
                 'date' => $c->created_at,
                 'reference' => $c->reference,
             ]);
+
+        $domaines = Domaine::where('client_id', $clientId)->latest()->get()
+            ->map(fn ($d) => [
+                'unite' => $nomService('domaine', 'Noms de domaine'),
+                'icone' => 'fa-globe',
+                'titre' => $d->nom,
+                'detail' => $d->expire_le ? $m->mot('Échéance le :date', ['date' => $m->date($d->expire_le)]) : null,
+                'statut' => $m->mot($d->statut_libelle),
+                'etat' => match (true) {
+                    $d->statut !== 'actif' || $d->estExpire() => 'termine',
+                    $d->statut_libelle === 'À renouveler' => 'en_cours',
+                    default => 'actif',
+                },
+                'date' => $d->created_at,
+                'reference' => '.'.$d->extension,
+            ]);
+
+        if ($voadix) {
+            return $abonnements->concat($commandes)->concat($domaines)->sortByDesc('date')->values()->all();
+        }
 
         $agents = DemandeAgentIa::where('client_id', $clientId)->latest()->get()
             ->map(fn ($d) => [
@@ -132,7 +172,7 @@ class TableauBordController extends Controller
                 'reference' => $b->reference,
             ]);
 
-        return $abonnements->concat($commandes)->concat($agents)
+        return $abonnements->concat($commandes)->concat($domaines)->concat($agents)
             ->concat($formations)->concat($reservations)
             ->sortByDesc('date')->values()->all();
     }

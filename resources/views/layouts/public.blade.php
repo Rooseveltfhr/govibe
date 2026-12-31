@@ -185,6 +185,48 @@
     .gv-nav-toggle { display:none; flex-direction:column; cursor:pointer; gap:4px; }
     .gv-nav-toggle span { width:24px; height:2px; background:#fff; border-radius:2px; transition:.3s; }
 
+    /* ===== MENU DES SERVICES ===== */
+    .sv { background:#fff; border-bottom:1px solid #e4e7ec; position:relative; z-index:900; }
+    .sv-liste { max-width:1280px; margin:0 auto; padding:0 2rem; display:flex; gap:.4rem; list-style:none; }
+    .sv-famille { position:relative; }
+    .sv-bouton {
+      display:flex; align-items:center; gap:.55rem; background:none; border:0; cursor:pointer;
+      padding:.85rem 1rem; font-size:.95rem; font-weight:700; color:#172033;
+      border-bottom:3px solid transparent;
+    }
+    .sv-bouton > i:first-child { color:var(--gv-primary); }
+    .sv-bouton:hover, .sv-bouton[aria-expanded="true"] { border-bottom-color:var(--gv-primary); }
+    .sv-bouton:focus-visible, .sv-menu a:focus-visible { outline:2px solid var(--gv-primary); outline-offset:-2px; }
+    .sv-fleche { font-size:.65rem; color:#667085; transition:transform .2s; }
+    .sv-bouton[aria-expanded="true"] .sv-fleche { transform:rotate(180deg); }
+    .sv-menu {
+      display:none; position:absolute; top:100%; left:0; min-width:320px; list-style:none;
+      background:#fff; border:1px solid #e4e7ec; border-radius:0 0 12px 12px;
+      box-shadow:0 18px 40px rgba(15,23,42,.14); padding:.5rem;
+    }
+    .sv-bouton[aria-expanded="true"] + .sv-menu { display:block; }
+    .sv-menu a {
+      display:flex; align-items:center; gap:.75rem; padding:.68rem .75rem; border-radius:8px;
+      font-size:.92rem; font-weight:500; color:#172033;
+    }
+    .sv-menu a:hover { background:#fef2f2; color:var(--gv-primary-dark); }
+    .sv-menu a i { width:18px; text-align:center; color:var(--gv-primary); }
+    .sv-menu em {
+      margin-left:auto; font-style:normal; font-size:.7rem; font-weight:700; color:#667085;
+      background:#f2f4f7; border-radius:50px; padding:.12rem .55rem;
+    }
+    @media (hover:hover) and (min-width:761px) {
+      .sv-famille:hover .sv-menu { display:block; }
+    }
+    @media (max-width:760px) {
+      .sv-liste { padding:0; gap:0; display:grid; grid-template-columns:repeat(4,1fr); }
+      .sv-famille { position:static; }
+      .sv-bouton { width:100%; flex-direction:column; gap:.3rem; padding:.6rem .2rem .5rem; font-size:.74rem; }
+      .sv-fleche { display:none; }
+      .sv-menu { left:0; right:0; border-radius:0 0 12px 12px; }
+      .sv-menu a { padding:.85rem .75rem; }
+    }
+
     /* ===== FOOTER ===== */
     .gv-footer { background:#050a14; padding:3.5rem 2rem 1.5rem; }
     .gv-footer-grid {
@@ -353,6 +395,8 @@
   </div>
 </nav>
 
+@include('layouts._menu_services')
+
 @yield('content')
 
 <!-- ===== FOOTER ===== -->
@@ -422,6 +466,18 @@
 </footer>
 
 <!-- ===== SHARED SCRIPTS ===== -->
+@php
+  $svTraductions = [];
+  foreach (['fr' => 'Bientôt', 'en' => 'Soon', 'cr' => 'Byento', 'es' => 'Pronto'] as $langue => $bientot) {
+      $svTraductions[$langue]['sv_bientot'] = $bientot;
+      foreach (config('services_web.familles') as $cle => $famille) {
+          $svTraductions[$langue]["sv_{$cle}"] = $famille['nom'][$langue];
+          foreach ($famille['liens'] as $i => $lien) {
+              $svTraductions[$langue]["sv_{$cle}_{$i}"] = $lien['nom'][$langue];
+          }
+      }
+  }
+@endphp
 <script>
 /* ── TRANSLATIONS ─────────────────────────────────── */
 const GV_TRANSLATIONS = {
@@ -446,6 +502,8 @@ const GV_TRANSLATIONS = {
     nav_contact:'Contacto', nav_callcenter:'Call Center', nav_start:'Comenzar',
   }
 };
+
+Object.entries(@json($svTraductions)).forEach(([l, t]) => Object.assign(GV_TRANSLATIONS[l], t));
 
 let GV_LANG = localStorage.getItem('gv_lang') || 'fr';
 
@@ -499,6 +557,18 @@ window.addEventListener('resize', () => {
     document.querySelectorAll('.gv-dropdown,.gv-dropdown-sub').forEach(d => d.classList.remove('active'));
   }
 });
+
+/* ── MENU DES SERVICES ───────────────────────────── */
+(function () {
+  const boutons = document.querySelectorAll('.sv-bouton');
+  const fermer = sauf => boutons.forEach(b => b !== sauf && b.setAttribute('aria-expanded', 'false'));
+  boutons.forEach(b => b.addEventListener('click', () => {
+    fermer(b);
+    b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
+  }));
+  document.addEventListener('click', e => { if (!e.target.closest('.sv')) fermer(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fermer(); });
+})();
 
 /* ── SLIDE-UP OBSERVER ───────────────────────────── */
 const slideObserver = new IntersectionObserver((entries) => {

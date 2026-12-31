@@ -5,17 +5,23 @@ namespace App\Services;
 use App\Models\Abonnement;
 use App\Models\Client;
 use App\Models\CommandeAbonnement;
+use App\Models\CompteHebergement;
 use App\Models\EvenementAbonnement;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\Paiement;
 use App\Models\Plan;
 use App\Models\TauxChange;
+use App\Services\Factures\AlerteFacture;
+use App\Services\Factures\ReglementFacture;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AbonnementService
 {
+    public function __construct(private AlerteFacture $alertes) {}
+
     /**
      * Souscrit un client à un plan.
      *
@@ -121,6 +127,17 @@ class AbonnementService
                 return $commande->abonnement;
             }
 
+            if ($commande->statut === 'annulee') {
+                throw new \DomainException("La commande {$commande->reference} est annulée.");
+            }
+
+            if (! $commande->estPayee() && $plan->essai_jours < 1) {
+                throw new \DomainException("La commande {$commande->reference} n'est plus marquée comme réglée.");
+            }
+
+            // « En cours de mise en service » ne dit pas que l'argent est là : il
+            // faut un paiement confirmé, ou un agent qui a constaté le règlement.
+            $reglee = $commande->payee_le !== null || $commande->paiement?->estReussi();
             $client = $this->clientDeLaCommande($commande);
 
             $abonnement = $this->souscrire($client, $plan, $commande->cycle, null, [
@@ -137,19 +154,60 @@ class AbonnementService
                 'traitee_le' => now(),
             ])->save();
 
+            // Sans ce lien, un hébergement ne suivrait jamais l'abonnement.
+            CompteHebergement::where('commande_id', $commande->id)->where('statut', '!=', 'annule')
+                ->whereNull('abonnement_id')->update(['abonnement_id' => $abonnement->id]);
+
             $this->tracer($abonnement, 'commande_activee', null, $abonnement->statut,
                 $userId ? 'agent' : 'systeme', $userId, ['commande' => $commande->reference]);
 
-            return $abonnement;
+            // La commande réglée couvre la première période : sa facture naît
+            // soldée, tout de suite, ou à la fin de l'essai s'il y en a un.
+            if ($reglee) {
+                $abonnement->forceFill([
+                    'premiere_periode_reglee_par' => $commande->passerelle_nom ?: 'Commande '.$commande->reference,
+                ])->save();
+                $this->facturer($abonnement);
+            }
+
+            return $abonnement->refresh();
+        });
+    }
+
+    /**
+     * Le paiement d'une commande déjà mise en service, pendant l'essai le plus
+     * souvent : il couvre la première période, facturée ou non.
+     */
+    public function constaterCommandeReglee(CommandeAbonnement $commande, Paiement $paiement): void
+    {
+        DB::transaction(function () use ($commande, $paiement) {
+            $abonnement = Abonnement::lockForUpdate()->find($commande->abonnement_id);
+
+            if (! $abonnement) {
+                return;
+            }
+
+            $premiere = Invoice::where('abonnement_id', $abonnement->id)
+                ->whereDate('periode_debut', $abonnement->premierePeriode())->first();
+
+            if ($premiere?->status === 'paid' && $premiere->paiement_id === null) {
+                // Un agent avait constaté ce même règlement avant de valider la
+                // transaction : on les relie, il n'y a rien en trop.
+                $premiere->forceFill(['paiement_id' => $paiement->id])->save();
+            } elseif ($premiere) {
+                app(ReglementFacture::class)->constater($premiere, $paiement);
+            } elseif ($abonnement->date_prochaine_facture?->isSameDay($abonnement->premierePeriode())) {
+                $abonnement->forceFill(['premiere_periode_reglee_par' => $paiement->passerelle_nom ?: $paiement->reference])->save();
+            } else {
+                // Résilié pendant l'essai : cet argent ne règle plus rien.
+                $this->alertes->sansObjet($abonnement, $paiement);
+            }
         });
     }
 
     /**
      * Le client à facturer : celui déjà rattaché, sinon celui qui porte la même
      * adresse, sinon un nouveau.
-     *
-     * Le rapprochement se fait sur l'adresse exacte en minuscules. Rapprocher
-     * « à peu près » ferait facturer une commande au dossier d'un tiers.
      */
     private function clientDeLaCommande(CommandeAbonnement $commande): Client
     {
@@ -157,22 +215,13 @@ class AbonnementService
             return $client;
         }
 
-        $existant = Client::whereRaw('LOWER(email) = ?', [mb_strtolower($commande->email)])->first();
-
-        if ($existant) {
-            return $existant;
-        }
-
-        return Client::create([
-            // L'énumération de la colonne n'accepte que ces valeurs : une
-            // entreprise est « company », un particulier « individual ».
-            'type' => filled($commande->entreprise) ? 'company' : 'individual',
-            'name' => $commande->entreprise ?: $commande->nom_complet,
-            'email' => $commande->email,
-            'phone' => $commande->whatsapp,
-            'status' => 'active',
-            'source' => 'Commande en ligne — '.$commande->service_libelle,
-        ]);
+        return app(DossierClient::class)->trouverOuCreer(
+            $commande->email,
+            $commande->nom_complet,
+            $commande->entreprise,
+            $commande->whatsapp,
+            'Commande en ligne — '.$commande->service_libelle,
+        );
     }
 
     /**
@@ -221,6 +270,8 @@ class AbonnementService
             // facture, même s'il paie trois jours plus tard.
             $taux = TauxChange::actuel($abonnement->devise, 'HTG');
 
+            $origine = CommandeAbonnement::where('abonnement_id', $abonnement->id)->first();
+
             $facture = Invoice::create([
                 'reference' => $this->referenceFacture(),
                 'client_id' => $abonnement->client_id,
@@ -239,6 +290,8 @@ class AbonnementService
                 'taux_change' => $taux,
                 'montant_converti' => $taux ? round($ttc * $taux, 2) : null,
                 'devise_convertie' => $taux && $abonnement->devise !== 'HTG' ? 'HTG' : null,
+                'marque' => $origine?->marque,
+                'langue' => $origine?->langue,
             ]);
 
             InvoiceItem::create([
@@ -267,6 +320,14 @@ class AbonnementService
                 'periode' => $debut->toDateString().' → '.$fin->toDateString(),
             ]);
 
+            if ($moyen = $abonnement->premiere_periode_reglee_par) {
+                $abonnement->forceFill(['premiere_periode_reglee_par' => null])->save();
+                $regle = $origine?->paiement;
+                $this->encaisser($facture, $regle?->estReussi() ? $regle : null, $moyen);
+            } else {
+                $this->alertes->emise($facture);
+            }
+
             return $facture;
         });
     }
@@ -274,20 +335,70 @@ class AbonnementService
     /**
      * Constate le règlement d'une facture d'abonnement.
      *
-     * Un abonnement en retard redevient actif ; un abonnement suspendu ne se
-     * réactive pas tout seul — c'est une décision d'exploitation.
+     * Un abonnement en retard redevient actif. Un abonnement suspendu ne se
+     * réactive seul que s'il a un hébergement automatique ; pour le reste, c'est
+     * une décision d'exploitation.
      */
-    public function encaisser(Invoice $facture): void
+    public function encaisser(Invoice $facture, ?Paiement $paiement = null, ?string $moyen = null): void
     {
-        $facture->forceFill(['status' => 'paid', 'paid_at' => now()])->save();
+        DB::transaction(function () use ($facture, $paiement, $moyen) {
+            // Relue sous verrou : un agent et la passerelle peuvent constater
+            // le même règlement au même instant.
+            if (Invoice::lockForUpdate()->find($facture->id)?->status === 'paid') {
+                $facture->refresh();
 
-        $abonnement = $facture->abonnement_id ? Abonnement::find($facture->abonnement_id) : null;
+                return;
+            }
 
-        if ($abonnement && $abonnement->statut === 'en_retard') {
-            $avant = $abonnement->statut;
-            $abonnement->forceFill(['statut' => 'actif'])->save();
-            $this->tracer($abonnement, 'regularisation', $avant, 'actif', 'systeme');
+            $facture->forceFill([
+                'status' => 'paid',
+                'paid_at' => now(),
+                'payment_method' => $paiement?->passerelle_nom ?? $moyen ?? $facture->payment_method,
+                'paiement_id' => $paiement?->id,
+            ])->save();
+
+            $this->alertes->reglee($facture, $paiement);
+            $abonnement = $facture->abonnement_id ? Abonnement::find($facture->abonnement_id) : null;
+
+            // Une facture réglée sur deux ne régularise pas le compte.
+            $resteDu = $abonnement && Invoice::where('abonnement_id', $abonnement->id)
+                ->whereIn('status', ['sent', 'overdue'])->whereDate('due_date', '<', today())->exists();
+
+            $avant = $abonnement?->statut;
+
+            if (! $resteDu && ($avant === 'en_retard' || ($avant === 'suspendu' && $this->seRouvreSeul($abonnement)))) {
+                $jours = $avant === 'suspendu' ? $this->prolongerApresCoupure($abonnement) : 0;
+                $abonnement->forceFill(['statut' => 'actif'])->save();
+                $this->tracer($abonnement, 'regularisation', $avant, 'actif', 'systeme', null, $jours ? ['jours_prolonges' => $jours] : []);
+            } elseif ($avant === 'suspendu') {
+                $this->alertes->suspenduRegle($abonnement, $facture);
+            }
+        });
+    }
+
+    private function seRouvreSeul(Abonnement $abonnement): bool
+    {
+        return $abonnement->suspenduPourImpaye() && $abonnement->compteHebergement()->whereNotNull('cree_le')->exists();
+    }
+
+    /**
+     * Les jours de coupure ne se facturent pas : la période payée est prolongée
+     * d'autant, et la prochaine facture recule avec elle.
+     */
+    private function prolongerApresCoupure(Abonnement $abonnement): int
+    {
+        $jours = (int) $abonnement->derniereSuspension()->created_at->copy()->startOfDay()->diffInDays(today());
+
+        if ($jours > 0) {
+            $abonnement->forceFill([
+                'periode_fin' => $abonnement->periode_fin?->copy()->addDays($jours),
+                'date_prochaine_facture' => $abonnement->date_prochaine_facture?->copy()->addDays($jours),
+                // Résilié avant la coupure : il a droit aux mêmes jours.
+                'resiliation_effective_le' => $abonnement->resiliation_effective_le?->copy()->addDays($jours),
+            ]);
         }
+
+        return $jours;
     }
 
     /**
@@ -311,7 +422,7 @@ class AbonnementService
         foreach ($impayees as $facture) {
             $abonnement = Abonnement::find($facture->abonnement_id);
 
-            if (! $abonnement || ! $abonnement->estEnService()) {
+            if (! $abonnement || ! $abonnement->estEnService() || $facture->reglementEnCours()) {
                 continue;
             }
 
@@ -333,6 +444,10 @@ class AbonnementService
                 $enRetard++;
             }
         }
+
+        // La facture le dit aussi, abonnement ou non : le client et l'équipe
+        // voient ce qui est en retard sans comparer des dates.
+        Invoice::where('status', 'sent')->whereDate('due_date', '<', $aujourdhui)->update(['status' => 'overdue']);
 
         return ['en_retard' => $enRetard, 'suspendus' => $suspendus];
     }
@@ -358,6 +473,33 @@ class AbonnementService
         ]);
 
         return $abonnement;
+    }
+
+    /** Un client résilié revient : la facturation reprend après ce qu'il a déjà payé. */
+    public function reprendre(Abonnement $abonnement, ?int $userId = null): Abonnement
+    {
+        return DB::transaction(function () use ($abonnement, $userId) {
+            $abonnement = Abonnement::lockForUpdate()->find($abonnement->id);
+
+            if ($abonnement->renouvellement_auto) {
+                throw new \DomainException('Cet abonnement n\'est pas résilié.');
+            }
+
+            if (Invoice::where('abonnement_id', $abonnement->id)->whereIn('status', ['sent', 'overdue'])->exists()) {
+                throw new \DomainException('Une facture reste à régler : encaissez-la ou annulez-la avant de reprendre.');
+            }
+
+            $avant = $abonnement->statut;
+            $suite = $abonnement->periode_fin?->copy()->addDay();
+
+            $abonnement->forceFill([
+                'statut' => 'actif', 'renouvellement_auto' => true, 'resilie_le' => null, 'resiliation_effective_le' => null, 'motif_resiliation' => null,
+                'date_prochaine_facture' => $suite?->isFuture() ? $suite : today(),
+            ])->save();
+            $this->tracer($abonnement, 'reprise', $avant, 'actif', $userId ? 'agent' : 'systeme', $userId);
+
+            return $abonnement;
+        });
     }
 
     public function changerStatut(Abonnement $abonnement, string $statut, ?int $userId = null): Abonnement

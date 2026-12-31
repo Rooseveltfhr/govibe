@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ERP;
 
 use App\Http\Controllers\Controller;
 use App\Models\PreuvePaiement;
+use App\Support\PieceJointe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -52,12 +53,7 @@ class PreuvePaiementAdminController extends Controller
     {
         abort_if(! $preuve->fichier || ! Storage::exists($preuve->fichier), 404);
 
-        return Storage::response(
-            $preuve->fichier,
-            $preuve->fichier_nom_origine ?: basename($preuve->fichier),
-            ['Content-Type' => $preuve->fichier_mime ?: 'application/octet-stream'],
-            'inline'
-        );
+        return PieceJointe::servir($preuve->fichier, $preuve->fichier_nom_origine, $preuve->fichier_mime);
     }
 
     public function updateStatut(Request $request, PreuvePaiement $preuve)
@@ -66,6 +62,11 @@ class PreuvePaiementAdminController extends Controller
             'statut' => ['required', Rule::in(array_keys(PreuvePaiement::statuts()))],
             'commentaire_admin' => 'nullable|string|max:2000',
         ]);
+
+        if ($valide['statut'] !== $preuve->statut && $paiement = $preuve->paiementADecider()) {
+            return redirect()->route('erp.transactions.show', $paiement)
+                ->with('error', 'Cette preuve appuie un paiement : validez ou rejetez le paiement ici.');
+        }
 
         $preuve->update([
             'statut' => $valide['statut'],
@@ -79,6 +80,10 @@ class PreuvePaiementAdminController extends Controller
 
     public function destroy(PreuvePaiement $preuve)
     {
+        if ($preuve->paiementADecider()) {
+            return back()->with('error', 'Cette preuve appuie un paiement : décidez d\'abord du paiement.');
+        }
+
         // Le fichier part avec la fiche : une capture orpheline sur le disque
         // resterait lisible sans que rien ne la référence.
         if ($preuve->fichier && Storage::exists($preuve->fichier)) {

@@ -3,10 +3,13 @@
 namespace App\Models;
 
 use App\Paiement\PaiementConstate;
+use App\Services\AbonnementService;
+use App\Services\Hebergement\ComptesHebergement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 /**
@@ -31,7 +34,8 @@ class CommandeAbonnement extends Model implements PaiementConstate
         'domaine', 'domaine_origine', 'duree_annees', 'besoins', 'details',
         'passerelle_id', 'passerelle_nom', 'mode_paiement',
         'paiement_id', 'preuve_paiement_id',
-        'statut', 'abonnement_id', 'notes_internes', 'traitee_par', 'traitee_le', 'ip',
+        'statut', 'abonnement_id', 'notes_internes', 'traitee_par', 'traitee_le', 'payee_le', 'ip',
+        'marque', 'langue',
     ];
 
     protected $casts = [
@@ -43,7 +47,19 @@ class CommandeAbonnement extends Model implements PaiementConstate
         'duree_annees' => 'integer',
         'details' => 'array',
         'traitee_le' => 'datetime',
+        'payee_le' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // La trace du règlement survit aux étapes suivantes, qu'il vienne d'une
+        // passerelle ou d'un agent qui l'a constaté.
+        static::saving(function (self $c) {
+            if ($c->statut === 'paiement_recu') {
+                $c->payee_le ??= now();
+            }
+        });
+    }
 
     public function uniqueIds(): array
     {
@@ -85,6 +101,11 @@ class CommandeAbonnement extends Model implements PaiementConstate
     public function abonnement(): BelongsTo
     {
         return $this->belongsTo(Abonnement::class);
+    }
+
+    public function compteHebergement(): HasOne
+    {
+        return $this->hasOne(CompteHebergement::class, 'commande_id');
     }
 
     public function agent(): BelongsTo
@@ -214,19 +235,32 @@ class CommandeAbonnement extends Model implements PaiementConstate
      * Le PaiementService appelle ceci quel que soit le chemin suivi : retour du
      * navigateur, notification de la passerelle, approbation d'un agent.
      *
-     * Rien n'est mis en service ici. Encaisser et livrer sont deux décisions :
-     * un paiement reçu sur un nom de domaine déjà pris ne doit pas déclencher
-     * un enregistrement qui échouera.
+     * Encaisser et livrer restent deux étapes : seul un plan relié à un
+     * serveur d'hébergement est préparé ici, et créé ensuite par une tâche.
      */
     public function paiementReussi(Paiement $paiement): void
     {
+        if ($this->statut === 'annulee') {
+            return;
+        }
+
+        $this->forceFill(['payee_le' => $this->payee_le ?? now()])->save();
+
+        if ($this->estActivee()) {
+            app(AbonnementService::class)->constaterCommandeReglee($this, $paiement);
+        }
+
         // Une commande déjà livrée ne revient pas en arrière : un retour de
         // passerelle rejoué ne doit pas effacer le travail fait depuis.
-        if (in_array($this->statut, ['en_traitement', 'livree', 'annulee'], true)) {
+        if (in_array($this->statut, ['en_traitement', 'livree'], true)) {
             return;
         }
 
         $this->forceFill(['statut' => 'paiement_recu'])->save();
+
+        // Ne parle pas au serveur : un hébergement est mis en file, le reste
+        // attend l'équipe. Une panne ici ne doit pas défaire l'encaissement.
+        rescue(fn () => app(ComptesHebergement::class)->preparerCommande($this));
     }
 
     /**

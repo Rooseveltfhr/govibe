@@ -55,12 +55,16 @@
                             'tca_taux' => $p->tca_taux,
                             'quotas' => collect($p->quotas ?? [])->map(fn ($v, $k) => $k.': '.$v)->implode("\n"),
                             'fonctionnalites' => implode("\n", $p->fonctionnalites ?? []),
+                            'forfait_serveur' => $p->forfait_serveur,
                             'essai_jours' => $p->essai_jours,
                             'sur_devis' => $p->sur_devis,
                             'actif' => $p->actif,
                             'mis_en_avant' => $p->mis_en_avant,
                             'ordre' => $p->ordre,
+                            'traductions' => collect($p->traductions ?? [])->map(fn ($t) => ['fonctionnalites' => implode("\n", $t['fonctionnalites'] ?? [])] + $t)->all(),
                         ];
+                        $aTraduire = \App\Support\Marque::adresse($p->service)
+                            ? array_diff(['en', 'es'], array_keys($p->traductions ?? [])) : [];
                     @endphp
                     <tr class="hover:bg-gray-50/60 dark:hover:bg-slate-700/30">
                         <td class="px-5 py-3">
@@ -69,6 +73,7 @@
                                 /{{ $p->slug }}
                                 @if ($p->essai_jours > 0) &middot; essai {{ $p->essai_jours }} j @endif
                                 @if ($p->sur_devis) &middot; sur devis @endif
+                                @if ($aTraduire) &middot; <span class="text-amber-600">à traduire pour VOADIX : {{ strtoupper(implode(', ', $aTraduire)) }}</span> @endif
                             </div>
                         </td>
                         <td class="px-4 py-3 text-gray-600 dark:text-gray-300">{{ $p->service_libelle }}</td>
@@ -172,9 +177,31 @@
             </div>
 
             <div>
+                <label for="p_forfait" class="block text-xs text-gray-400 mb-1">Forfait DirectAdmin <span class="text-gray-300">— nom exact du « package ». Seuls les plans d'hébergement web se créent tout seuls ; vide = à la main</span></label>
+                <input name="forfait_serveur" id="p_forfait" maxlength="60" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200">
+            </div>
+
+            <div>
                 <label class="block text-xs text-gray-400 mb-1">Fonctionnalités <span class="text-gray-300">— une par ligne</span></label>
                 <textarea name="fonctionnalites" id="p_fonctions" rows="5" maxlength="4000" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200"></textarea>
             </div>
+
+            @foreach (['en' => 'anglais', 'es' => 'espagnol'] as $l => $langue)
+                <details class="border border-gray-200 dark:border-slate-600 rounded-xl px-3 py-2">
+                    <summary class="text-sm text-gray-600 dark:text-gray-300 cursor-pointer">Version en {{ $langue }}, pour VOADIX</summary>
+                    <div class="space-y-3 pt-3">
+                        <div><label for="p_{{ $l }}_nom" class="block text-xs text-gray-400 mb-1">Nom</label>
+                            <input name="traductions[{{ $l }}][nom]" id="p_{{ $l }}_nom" maxlength="120" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200">
+                        </div>
+                        <div><label for="p_{{ $l }}_description" class="block text-xs text-gray-400 mb-1">Description</label>
+                            <textarea name="traductions[{{ $l }}][description]" id="p_{{ $l }}_description" rows="2" maxlength="2000" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200"></textarea>
+                        </div>
+                        <div><label for="p_{{ $l }}_fonctionnalites" class="block text-xs text-gray-400 mb-1">Fonctionnalités, une par ligne</label>
+                            <textarea name="traductions[{{ $l }}][fonctionnalites]" id="p_{{ $l }}_fonctionnalites" rows="4" maxlength="4000" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm dark:bg-slate-700 dark:border-slate-600 dark:text-gray-200"></textarea>
+                        </div>
+                    </div>
+                </details>
+            @endforeach
 
             <div class="grid grid-cols-2 gap-3 items-end">
                 <div>
@@ -222,7 +249,7 @@
 
     var v = {
       nom: '', service: 'site_web', description: '', prix_mensuel: '', prix_annuel: '',
-      devise: 'USD', tca_taux: 0, quotas: '', fonctionnalites: '', essai_jours: 0,
+      devise: 'USD', tca_taux: 0, quotas: '', forfait_serveur: '', fonctionnalites: '', essai_jours: 0,
       sur_devis: false, actif: true, mis_en_avant: false, ordre: 0,
     };
     if (p) { for (var k in v) if (p[k] !== undefined && p[k] !== null) v[k] = p[k]; }
@@ -235,7 +262,13 @@
     document.getElementById('p_devise').value   = v.devise;
     document.getElementById('p_taxe').value     = v.tca_taux;
     document.getElementById('p_quotas').value   = v.quotas;
+    document.getElementById('p_forfait').value  = v.forfait_serveur;
     document.getElementById('p_fonctions').value= v.fonctionnalites;
+    ['en', 'es'].forEach(function (l) {
+      ['nom', 'description', 'fonctionnalites'].forEach(function (c) {
+        document.getElementById('p_' + l + '_' + c).value = ((p && p.traductions[l]) || {})[c] || '';
+      });
+    });
     document.getElementById('p_essai').value    = v.essai_jours;
     document.getElementById('p_ordre').value    = v.ordre;
     document.getElementById('p_devis').checked  = !!v.sur_devis;

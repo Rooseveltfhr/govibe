@@ -72,7 +72,7 @@
 
     <p>
       @if ($paiement->estReussi())
-        Votre paiement est enregistré. L'équipe GOVIBE poursuit le traitement de votre dossier.
+        {{ $facture ? 'Merci. La facture '.$facture->reference.' est réglée.' : 'Votre paiement est enregistré. L\'équipe GOVIBE poursuit le traitement de votre dossier.' }}
       @elseif (in_array($paiement->statut, ['echoue','expire','annule']))
         Le paiement n'a pas abouti. Aucun montant n'a été retenu. Vous pouvez réessayer,
         ou écrire à l'équipe si la somme a malgré tout été débitée.
@@ -101,6 +101,9 @@
          target="_blank" rel="noopener" class="pr-wa">
         <i class="fab fa-whatsapp"></i> Écrire à GOVIBE
       </a>
+      @if ($facture)
+        <a href="{{ route('portail.factures.show', $facture->reference) }}" class="pr-ghost"><i class="fas fa-file-invoice"></i> Voir la facture</a>
+      @endif
       <a href="{{ route('home') }}" class="pr-ghost">
         <i class="fas fa-arrow-left"></i> Retour à GOVIBE
       </a>

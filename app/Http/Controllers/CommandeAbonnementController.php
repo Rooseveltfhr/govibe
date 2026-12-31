@@ -2,24 +2,29 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\PaieUneCommandeDomaine;
 use App\Models\CommandeAbonnement;
 use App\Models\PasserellePaiement;
 use App\Models\Plan;
 use App\Models\PreuvePaiement;
+use App\Models\TarifDomaine;
 use App\Services\PaiementService;
 use App\Services\TarifPasserelle;
+use App\Support\Marque;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * L'offre publique des trois services vendus par abonnement, et la commande.
+ * L'offre publique des services vendus par abonnement, et la commande.
  *
  * Les tarifs ne sont pas écrits ici : ils viennent du catalogue de plans tenu
  * dans l'ERP. Un prix codé dans une vue finit par contredire la facture.
  */
 class CommandeAbonnementController extends Controller
 {
+    use PaieUneCommandeDomaine;
+
     public function __construct(
         private TarifPasserelle $tarifs,
         private PaiementService $paiements,
@@ -40,10 +45,13 @@ class CommandeAbonnementController extends Controller
 
         return view('abonnements.service', [
             'service' => $service,
+            'bientot' => Plan::catalogue()[$service]['bientot'] ?? false,
             'segment' => $segment,
             'libelle' => Plan::services()[$service],
             'plans' => Plan::actif()->pourService($service)->get(),
             'presentation' => $this->presentation($service),
+            // La recherche en direct n'apparaît que si une extension est en vente.
+            'tarifsDomaine' => $service === 'domaine' ? TarifDomaine::enVente() : collect(),
             'whatsapp' => preg_replace('/\D+/', '', (string) config('govibe.whatsapp_verification')),
         ]);
     }
@@ -51,28 +59,31 @@ class CommandeAbonnementController extends Controller
     /** Formulaire de commande d'un plan précis. */
     public function commande(Request $request, Plan $plan)
     {
-        abort_unless($plan->actif, 404);
+        abort_unless($plan->actif && $this->venduIci($plan), 404);
 
         // Un plan sur devis ne se commande pas en ligne : son prix n'existe
         // pas encore. Le visiteur est renvoyé vers l'offre, qui porte le
         // bouton de demande de devis.
         if ($plan->sur_devis) {
-            return redirect()->route('abonnements.service', $plan->segment);
+            return redirect()->to(Marque::courante()->lienService($plan->service));
         }
 
         $cycle = $this->cycleDemande($request, $plan);
 
-        return view('abonnements.commande', $this->contexte($plan, $cycle));
+        return view(Marque::courante()->vue('abonnements.commande'), $this->contexte($plan, $cycle));
     }
 
     public function store(Request $request, Plan $plan)
     {
-        abort_unless($plan->actif && ! $plan->sur_devis, 404);
+        abort_unless($plan->actif && ! $plan->sur_devis && $this->venduIci($plan), 404);
 
         $cycle = $this->cycleDemande($request, $plan);
         $codes = $this->codesDisponibles($plan, $cycle);
 
-        $valide = $request->validate($this->regles($plan, $codes), $this->messages());
+        $valide = $request->validate(
+            $this->regles($plan, $codes) + ['montant_vu' => $this->regleMontantVu($this->montants($plan, $cycle)['ttc'])],
+            $this->traduire($this->messages()),
+        );
 
         $passerelle = PasserellePaiement::where('code', $valide['moyen_paiement'])->firstOrFail();
 
@@ -84,7 +95,7 @@ class CommandeAbonnementController extends Controller
 
         if ($tarif === null) {
             return back()->withInput()->withErrors([
-                'moyen_paiement' => 'Ce moyen de paiement n\'est pas disponible pour cette offre. Choisissez-en un autre.',
+                'moyen_paiement' => Marque::courante()->mot('Ce moyen de paiement n\'est pas disponible pour cette offre. Choisissez-en un autre.'),
             ]);
         }
 
@@ -126,6 +137,8 @@ class CommandeAbonnementController extends Controller
 
                 'statut' => 'nouvelle',
                 'ip' => $request->ip(),
+                'marque' => Marque::courante()->cle,
+                'langue' => Marque::courante()->langue,
             ]);
 
             // La preuve vient après la commande : son motif porte la référence
@@ -169,10 +182,10 @@ class CommandeAbonnementController extends Controller
 
             $commande->forceFill(['statut' => 'paiement_attente'])->save();
 
-            return redirect()->route('abonnements.merci')
+            return redirect()->to(Marque::courante()->lien('abonnements.merci'))
                 ->with('commande_id', $commande->id)
-                ->with('avertissement', $resultat->erreur
-                    ?: 'Le paiement automatique n\'a pas pu démarrer. Notre équipe vous contacte pour finaliser.');
+                ->with('avertissement', (Marque::courante()->estVoadix() ? null : $resultat->erreur)
+                    ?: Marque::courante()->mot('Le paiement automatique n\'a pas pu démarrer. Notre équipe vous contacte pour finaliser.'));
         }
 
         // Paiement manuel : la preuve est déjà reçue, un agent la vérifie.
@@ -181,7 +194,7 @@ class CommandeAbonnementController extends Controller
         // La confirmation passe par la session, jamais par un identifiant dans
         // l'URL : cette page porte le nom, l'adresse et le montant d'une
         // personne, et une URL numérotée se parcourt de 1 à N.
-        return redirect()->route('abonnements.merci')->with('commande_id', $commande->id);
+        return redirect()->to(Marque::courante()->lien('abonnements.merci'))->with('commande_id', $commande->id);
     }
 
     public function merci(Request $request)
@@ -190,17 +203,23 @@ class CommandeAbonnementController extends Controller
         $commande = $id ? CommandeAbonnement::find($id) : null;
 
         if (! $commande) {
-            return redirect()->route('abonnements.service', Plan::segments()['site_web']);
+            return redirect()->to(Marque::courante()->lienService('site_web'));
         }
 
         // Rejouée telle quelle au rafraîchissement, sans repasser par l'envoi.
         $request->session()->reflash();
 
-        return view('abonnements.merci', [
+        return view(Marque::courante()->vue('abonnements.merci'), [
             'commande' => $commande,
             'passerelle' => $commande->passerelle,
             'avertissement' => session('avertissement'),
         ]);
+    }
+
+    /** Chaque site ne vend que les services de son propre catalogue. */
+    private function venduIci(Plan $plan): bool
+    {
+        return ! Marque::courante()->estVoadix() || Marque::adresse($plan->service) !== null;
     }
 
     // ── Calculs ──────────────────────────────────────────
@@ -274,7 +293,7 @@ class CommandeAbonnementController extends Controller
             // Le nom de domaine est ce qui sera enregistré ou hébergé : sans
             // lui, la commande n'est pas exécutable.
             'domaine' => [
-                Rule::requiredIf(fn () => $service !== 'site_web'),
+                Rule::requiredIf(fn () => Plan::catalogue()[$service]['domaine_requis'] ?? $service !== 'site_web'),
                 'nullable', 'string', 'max:253',
             ],
             'domaine_origine' => [
@@ -380,7 +399,7 @@ class CommandeAbonnementController extends Controller
             'fichier' => $chemin,
             'fichier_nom_origine' => $fichier->getClientOriginalName(),
             'fichier_taille' => $fichier->getSize(),
-            'fichier_mime' => $fichier->getClientMimeType(),
+            'fichier_mime' => $fichier->getMimeType(),
             'ip' => $request->ip(),
         ]);
     }
@@ -416,7 +435,7 @@ class CommandeAbonnementController extends Controller
                 ],
                 'cle' => 'Hébergement',
             ],
-            default => [
+            'domaine' => [
                 'titre' => 'Votre nom de domaine, enregistré et renouvelé',
                 'accroche' => 'Le nom que vos clients tapent pour vous trouver. Enregistré à votre nom, renouvelé avant l\'échéance, géré depuis votre portail.',
                 'points' => [
@@ -427,6 +446,7 @@ class CommandeAbonnementController extends Controller
                 ],
                 'cle' => 'Noms de domaine',
             ],
+            default => Plan::catalogue()[$service] + ['cle' => Plan::services()[$service]],
         };
     }
 }

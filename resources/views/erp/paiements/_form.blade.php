@@ -15,6 +15,7 @@
                value="{{ old('nom', $passerelle->nom ?? '') }}"
                placeholder="MonCash"
                class="w-full border border-gray-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm dark:bg-slate-700 dark:text-gray-200 focus:outline-none focus:border-red-400">
+        <p class="text-xs text-gray-400 mt-1">VOADIX affiche les logos cités ici, par exemple « Visa / Mastercard ».</p>
     </div>
     <div>
         <label for="{{ $p }}type" class="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">

@@ -69,7 +69,7 @@ $statCards = [
                         <a href="{{ route('erp.invoices.show',$inv) }}" class="text-sm font-mono font-semibold text-blue-600 hover:underline">{{ $inv->reference }}</a>
                     </td>
                     <td class="px-5 py-3.5 text-sm text-gray-700 dark:text-gray-300">{{ $inv->client->name ?? '—' }}</td>
-                    <td class="px-5 py-3.5 text-sm font-semibold text-gray-800 dark:text-white">HTG {{ number_format($inv->total,0,'.',',') }}</td>
+                    <td class="px-5 py-3.5 text-sm font-semibold text-gray-800 dark:text-white">{{ number_format($inv->total,2,'.',',') }} {{ $inv->devise }}</td>
                     <td class="px-5 py-3.5">
                         <span class="badge text-xs {{ $sc[$inv->status] ?? 'bg-gray-100 text-gray-600' }}">{{ $sl[$inv->status] ?? $inv->status }}</span>
                     </td>
@@ -81,7 +81,7 @@ $statCards = [
                         <div class="flex items-center gap-1">
                             <a href="{{ route('erp.invoices.show',$inv) }}" class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"><i class="bi bi-eye text-xs"></i></a>
                             <a href="{{ route('erp.invoices.pdf',$inv) }}" class="p-1.5 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"><i class="bi bi-download text-xs"></i></a>
-                            @if($inv->status !== 'paid')
+                            @if(!in_array($inv->status, ['paid','cancelled']))
                             <form action="{{ route('erp.invoices.mark-paid',$inv) }}" method="POST" class="inline">
                                 @csrf @method('PATCH')
                                 <button type="submit" class="p-1.5 text-gray-400 hover:text-yellow-600 hover:bg-yellow-50 rounded-lg transition-colors" title="Marquer payée">

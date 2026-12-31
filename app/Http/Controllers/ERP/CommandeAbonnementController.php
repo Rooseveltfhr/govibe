@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CommandeAbonnement;
 use App\Models\Plan;
 use App\Services\AbonnementService;
+use App\Services\Hebergement\ComptesHebergement;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -37,6 +38,8 @@ class CommandeAbonnementController extends Controller
             });
         }
 
+        $totaux = CommandeAbonnement::selectRaw('service, count(*) as total')->groupBy('service')->pluck('total', 'service');
+
         return view('erp.commandes.index', [
             'commandes' => $requete->paginate(25)->withQueryString(),
             'stats' => [
@@ -50,7 +53,7 @@ class CommandeAbonnementController extends Controller
             'repartition' => collect(Plan::services())
                 ->map(fn ($libelle, $cle) => [
                     'libelle' => $libelle,
-                    'total' => CommandeAbonnement::pourService($cle)->count(),
+                    'total' => (int) ($totaux[$cle] ?? 0),
                 ])->all(),
         ]);
     }
@@ -62,7 +65,7 @@ class CommandeAbonnementController extends Controller
         return view('erp.commandes.show', compact('commande'));
     }
 
-    public function update(Request $request, CommandeAbonnement $commande)
+    public function update(Request $request, CommandeAbonnement $commande, ComptesHebergement $hebergements)
     {
         $valide = $request->validate([
             'statut' => ['required', Rule::in(array_keys(CommandeAbonnement::statuts()))],
@@ -84,6 +87,12 @@ class CommandeAbonnementController extends Controller
             'traitee_par' => $request->user()->id,
             'traitee_le' => now(),
         ]);
+
+        // Réglée en espèces ou par virement : l'agent le constate ici, et
+        // l'hébergement part comme après un paiement en ligne.
+        if ($commande->wasChanged('statut') && $commande->statut === 'paiement_recu') {
+            $hebergements->preparerCommande($commande);
+        }
 
         return back()->with('success', "Commande {$commande->reference} mise à jour.");
     }

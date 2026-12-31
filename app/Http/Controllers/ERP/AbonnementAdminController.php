@@ -117,6 +117,17 @@ class AbonnementAdminController extends Controller
         return back()->with('success', "Abonnement {$abonnement->reference} résilié. Le service court jusqu'à la fin de la période payée.");
     }
 
+    public function reprendre(Request $request, Abonnement $abonnement)
+    {
+        try {
+            $this->service->reprendre($abonnement, $request->user()->id);
+        } catch (\DomainException $e) {
+            return back()->withErrors($e->getMessage());
+        }
+
+        return back()->with('success', "Abonnement {$abonnement->reference} repris.");
+    }
+
     // ── Catalogue des plans ──────────────────────────────
 
     public function plans()
@@ -163,12 +174,17 @@ class AbonnementAdminController extends Controller
             'devise' => ['required', Rule::in(['USD', 'HTG'])],
             'tca_taux' => 'nullable|numeric|min:0|max:100',
             'quotas' => 'nullable|string|max:2000',
+            'forfait_serveur' => 'nullable|string|max:60',
             'fonctionnalites' => 'nullable|string|max:4000',
             'essai_jours' => 'nullable|integer|min:0|max:365',
             'sur_devis' => 'nullable|boolean',
             'actif' => 'nullable|boolean',
             'mis_en_avant' => 'nullable|boolean',
             'ordre' => 'nullable|integer|min:0|max:999',
+            'traductions' => 'nullable|array:en,es',
+            'traductions.*.nom' => 'nullable|string|max:120',
+            'traductions.*.description' => 'nullable|string|max:2000',
+            'traductions.*.fonctionnalites' => 'nullable|string|max:4000',
         ]);
 
         $plan->fill([
@@ -182,12 +198,18 @@ class AbonnementAdminController extends Controller
             // Aucune valeur par défaut inventée : ce que l'ERP saisit fait foi.
             'tca_taux' => $valide['tca_taux'] ?? 0,
             'quotas' => $this->lignesCles($valide['quotas'] ?? null),
+            'forfait_serveur' => $valide['forfait_serveur'] ?? null,
             'fonctionnalites' => $this->lignes($valide['fonctionnalites'] ?? null),
             'essai_jours' => $valide['essai_jours'] ?? 0,
             'sur_devis' => (bool) ($valide['sur_devis'] ?? false),
             'actif' => (bool) ($valide['actif'] ?? false),
             'mis_en_avant' => (bool) ($valide['mis_en_avant'] ?? false),
             'ordre' => $valide['ordre'] ?? 0,
+            'traductions' => collect($valide['traductions'] ?? [])->map(fn ($t) => array_filter([
+                'nom' => $t['nom'] ?? null,
+                'description' => $t['description'] ?? null,
+                'fonctionnalites' => $this->lignes($t['fonctionnalites'] ?? null),
+            ]))->filter()->all() ?: null,
         ])->save();
     }
 

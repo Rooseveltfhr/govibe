@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -18,7 +19,7 @@ class Abonnement extends Model
         'uuid', 'reference', 'client_id', 'plan_id', 'service', 'plan_nom',
         'statut', 'cycle', 'prix_unitaire', 'devise', 'tca_taux', 'taux_change_htg',
         'date_debut', 'essai_fin', 'periode_debut', 'periode_fin', 'date_prochaine_facture',
-        'renouvellement_auto', 'resilie_le', 'resiliation_effective_le',
+        'renouvellement_auto', 'premiere_periode_reglee_par', 'resilie_le', 'resiliation_effective_le',
         'motif_resiliation', 'notes_internes',
     ];
 
@@ -125,11 +126,58 @@ class Abonnement extends Model
     }
 
     /** Fin de la période qui commence à la date donnée. */
+    /** Premier jour facturé : le début, ou le lendemain de l'essai. */
+    public function premierePeriode(): Carbon
+    {
+        return $this->essai_fin ? $this->essai_fin->copy()->addDay() : $this->date_debut->copy();
+    }
+
     public function finDePeriode(Carbon $debut): Carbon
     {
         return $this->cycle === 'annuel'
             ? $debut->copy()->addYear()->subDay()
             : $debut->copy()->addMonth()->subDay();
+    }
+
+    protected static function booted(): void
+    {
+        // Le site suit tout de suite : l'attente d'une ancienne panne ne vaut plus.
+        static::updated(function (self $a) {
+            if ($a->wasChanged(['statut', 'renouvellement_auto', 'resiliation_effective_le'])) {
+                $a->compteHebergement()->whereNotNull('cree_le')->update(['prochaine_tentative_le' => null, 'tentatives' => 0]);
+            }
+        });
+    }
+
+    public function compteHebergement(): HasOne
+    {
+        return $this->hasOne(CompteHebergement::class);
+    }
+
+    /** Coupé pour impayé par la tâche, et non par un agent : pour abus, par exemple. */
+    public function suspenduPourImpaye(): bool
+    {
+        return $this->statut === 'suspendu' && $this->derniereSuspension()?->type === 'suspension';
+    }
+
+    public function derniereSuspension(): ?EvenementAbonnement
+    {
+        return EvenementAbonnement::where('abonnement_id', $this->id)->where('statut_apres', 'suspendu')
+            // Une résiliation ou un formulaire renvoyé n'est pas une nouvelle coupure.
+            ->where(fn ($q) => $q->whereNull('statut_avant')->orWhere('statut_avant', '!=', 'suspendu'))->latest('id')->first();
+    }
+
+    /** Le service doit tourner : en règle, et pas résilié au-delà de la période payée. */
+    public function scopeServiceOuvert(Builder $q): Builder
+    {
+        return $q->enService()->where(fn ($w) => $w->where('renouvellement_auto', true)
+            ->orWhereNull('resiliation_effective_le')->orWhereDate('resiliation_effective_le', '>=', today()));
+    }
+
+    public function scopeServiceFerme(Builder $q): Builder
+    {
+        return $q->where(fn ($w) => $w->whereIn('statut', ['suspendu', 'resilie', 'expire'])
+            ->orWhere(fn ($r) => $r->where('renouvellement_auto', false)->whereDate('resiliation_effective_le', '<', today())));
     }
 
     public function scopeAfacturer(Builder $q): Builder
