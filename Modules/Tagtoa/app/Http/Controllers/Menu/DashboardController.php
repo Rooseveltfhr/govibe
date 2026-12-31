@@ -4,7 +4,6 @@ namespace Modules\Tagtoa\App\Http\Controllers\Menu;
 
 use App\Http\Controllers\Controller;
 use Modules\Tagtoa\App\Support\EnforcesPlan;
-use App\Models\Vcard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -289,6 +288,7 @@ class DashboardController extends Controller
     public function orders(int $id): View
     {
         $menu = $this->own($id);
+        $this->ordersTimezone = $menu->timezone;
         [$orders, $done] = $this->splitOrders($menu);
         $pending = $menu->orders()->where('status', 'pending')->count();
         [$filtre, $recherche] = $this->orderFilters();
@@ -391,6 +391,7 @@ class DashboardController extends Controller
             'orders' => $orders->map(fn (Order $o) => [
                 'id'          => $o->id,
                 'reference'   => $o->reference,
+                'short_no'    => $o->short_no,
                 'status'      => $o->status,
                 'status_label' => __($o->status_meta['label']),
                 'next_status' => self::KITCHEN_NEXT[$o->status] ?? null,
@@ -512,6 +513,7 @@ class DashboardController extends Controller
             'orders' => $orders->map(fn (Order $o) => [
                 'id'          => $o->id,
                 'reference'   => $o->reference,
+                'short_no'    => $o->short_no,
                 'order_type'  => $o->order_type,
                 'order_type_label' => __($o->order_type_label),
                 'table_label' => $o->table_label,
@@ -597,6 +599,7 @@ class DashboardController extends Controller
             'orders' => $orders->map(fn (Order $o) => [
                 'id'                  => $o->id,
                 'reference'           => $o->reference,
+                'short_no'            => $o->short_no,
                 'status'              => $o->status,
                 'status_label'        => __($o->status_meta['label']),
                 'customer_name'       => $o->customer_name,
@@ -768,6 +771,7 @@ class DashboardController extends Controller
     {
         $menu = $this->own($id);
         // Les liens de pagination pointent vers la page, pas vers ce fil.
+        $this->ordersTimezone = $menu->timezone;
         [$orders, $done] = $this->splitOrders($menu);
         $orders->withPath(route('tagtoa.menu.dashboard.orders', $menu->id));
         $done->withPath(route('tagtoa.menu.dashboard.orders', $menu->id));
@@ -826,18 +830,38 @@ class DashboardController extends Controller
             'delivery' => $query->where('order_type', 'delivery'),
             default    => null,
         };
-        if (mb_strlen($recherche) >= 2) {
-            // ESCAPE '!' : le caractère d'échappement par défaut diffère entre MySQL (\\) et SQLite (aucun) ; avec '!' les jokers
-            // tapés par l'utilisateur (% _) sont littéraux partout.
-            $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $recherche).'%';
-            $query->where(function ($w) use ($like) {
-                $w->whereRaw("customer_name LIKE ? ESCAPE '!'", [$like])
-                    ->orWhereRaw("customer_phone LIKE ? ESCAPE '!'", [$like])
-                    ->orWhereRaw("reference LIKE ? ESCAPE '!'", [$like]);
+        // « #2 » / « 2 » : un seul chiffre = le numéro court, rien d'autre (sinon « 2 » correspondrait à la moitié des références).
+        $texte = mb_strlen(ltrim($recherche, "# ")) >= 2;
+        $numero = preg_match('/^#?\s*(\d{1,4})$/', $recherche, $m) === 1 ? (int) $m[1] : null;
+        if ($texte || $numero !== null) {
+            $query->where(function ($w) use ($recherche, $texte, $numero) {
+                if ($texte) {
+                    // ESCAPE '!' : le caractère d'échappement par défaut diffère entre MySQL (\\) et SQLite (aucun) ; avec '!' les jokers
+                    // tapés par l'utilisateur (% _) sont littéraux partout. « #42 » cherche aussi « 42 » dans les téléphones.
+                    $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], ltrim($recherche, "# ")).'%';
+                    $w->whereRaw("customer_name LIKE ? ESCAPE '!'", [$like])
+                        ->orWhereRaw("customer_phone LIKE ? ESCAPE '!'", [$like])
+                        ->orWhereRaw("reference LIKE ? ESCAPE '!'", [$like]);
+                }
+                if ($numero !== null) {
+                    // « 42 » / « #042 » = le numéro court d'AUJOURD'HUI ou d'hier (les deux journées visibles sous les titres du regroupement) ;
+                    // une commande plus ancienne se retrouve par son nom ou son téléphone. Le nom/la référence restent cherchés comme avant.
+                    $w->orWhere(fn ($n) => $n->where('order_no', $numero)->whereIn('order_day', [
+                        Order::serviceDay($this->menuTimezone()), \Carbon\Carbon::parse(Order::serviceDay($this->menuTimezone()))->subDay()->toDateString(),
+                    ]));
+                }
             });
         }
 
         return $query;
+    }
+
+    /** Fuseau du menu dont on liste les commandes (posé par orders()/ordersFeed() avant la requête). */
+    private ?string $ordersTimezone = null;
+
+    private function menuTimezone(): ?string
+    {
+        return $this->ordersTimezone;
     }
 
     /** Compteurs des pastilles de filtre (commandes encore à traiter). */
@@ -1368,11 +1392,7 @@ class DashboardController extends Controller
 
     protected function vcards()
     {
-        try {
-            return Vcard::query()->where('tenant_id', Tenant::id())->orderBy('name')->get(['id', 'name']);
-        } catch (\Throwable $e) {
-            return collect();
-        }
+        return \Modules\Tagtoa\App\Support\Host::vcards();
     }
 
     protected function payPages()

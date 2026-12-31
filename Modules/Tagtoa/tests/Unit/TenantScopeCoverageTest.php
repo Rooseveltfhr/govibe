@@ -161,6 +161,12 @@ class TenantScopeCoverageTest extends TestCase
             'Services/Hotel/HotelPortalResolver.php',   // H5 : même résolution explicite, partagée par le portail et les demandes
             'Services/Hotel/HotelRoomOrderGate.php',    // H5b : le service room service de l'hôtel du MENU (commerce explicite, contexte public)
             'Services/Hotel/HotelRequestService.php',   // H5 : demandes d'un invité sans compte — commerce passé en paramètre
+            // HC-1 — messagerie de l'hôtel : l'invité n'a pas de compte et le contexte est public ; le fil est résolu par sa
+            // référence + son secret (hash comparé), puis CHAQUE requête est filtrée sur le tenant_id du fil. Côté personnel,
+            // le commerce vient de la session PIN de l'hôtel, jamais d'un état ambiant.
+            'Services/Hotel/HotelChatService.php',
+            'Http/Controllers/Hotel/ChatController.php',        // HC-1 : page invité — chambre/profil du tenant du fil
+            'Http/Controllers/Hotel/ChatBoardController.php',   // HC-1 : écran du personnel — commerce de la session PIN, filtré explicitement
 
             'Services/Stand/StandResolver.php',         // destination d'un support de chambre (tenant du stand)
             'Services/Pay/CheckoutService.php',         // reconcile() : relit la transaction par sa référence

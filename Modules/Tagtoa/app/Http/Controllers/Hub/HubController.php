@@ -48,13 +48,7 @@ class HubController extends Controller
         }
 
         // Le fondateur (super_admin) voit un accès au panneau plateforme.
-        $isSuperAdmin = false;
-        try {
-            $u = Tenant::user() ?: auth()->user();
-            $isSuperAdmin = $u && method_exists($u, 'hasRole') && $u->hasRole('super_admin');
-        } catch (\Throwable $e) {
-            // rôle indisponible → pas de lien (comportement sûr)
-        }
+        $isSuperAdmin = \Modules\Tagtoa\App\Support\Host::isSuperAdmin();
 
         // A-t-il déclaré son commerce ? Tant que non, TAGTOA ne peut pas
         // s'adapter à son métier — on le lui propose plutôt que de le deviner.

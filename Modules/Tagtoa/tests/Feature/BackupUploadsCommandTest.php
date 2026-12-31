@@ -113,10 +113,10 @@ class BackupUploadsCommandTest extends TestCase
 
         $this->run_()->assertExitCode(0);
 
-        $dest = $this->root.'/restore';
-        mkdir($dest);
-        (new Process(['tar', '-xzf', $this->archives()[0], '-C', $dest]))->mustRun();
-        $this->assertTrue(is_link($dest.'/tagtoa/menu-items/lien.txt'), 'Le lien est stocké comme lien…');
+        // Le lien est STOCKÉ comme lien (type « l » dans la liste) : on le lit dans la liste de l'archive, pas après extraction — certains `tar`
+        // (sandbox, bsdtar) convertissent à la volée un lien qui sort du dossier, ce qui ne dit rien de ce que NOTRE archive contient.
+        $liste = (new Process(['tar', '-tvzf', $this->archives()[0]]))->mustRun()->getOutput();
+        $this->assertMatchesRegularExpression('#^l.*tagtoa/menu-items/lien\.txt -> #m', $liste, 'Le lien est stocké comme lien…');
         $this->assertStringNotContainsString('HORS-DOSSIER', (new Process(['tar', '-xzOf', $this->archives()[0]]))->mustRun()->getOutput(), '…jamais le contenu de ce qu\'il vise.');
     }
 

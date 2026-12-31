@@ -2,7 +2,6 @@
 
 namespace Modules\Tagtoa\App\Models\Event;
 
-use App\Models\Vcard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;

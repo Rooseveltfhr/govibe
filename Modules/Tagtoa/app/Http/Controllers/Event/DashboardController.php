@@ -5,7 +5,6 @@ namespace Modules\Tagtoa\App\Http\Controllers\Event;
 use App\Http\Controllers\Controller;
 use Modules\Tagtoa\App\Exceptions\TicketRuleException;
 use Modules\Tagtoa\App\Support\EnforcesPlan;
-use App\Models\Vcard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
@@ -361,11 +360,7 @@ $data = $this->validateEvent($request);
 
     protected function vcards()
     {
-        try {
-            return Vcard::query()->where('tenant_id', Tenant::id())->orderBy('name')->get(['id', 'name']);
-        } catch (\Throwable $e) {
-            return collect();
-        }
+        return \Modules\Tagtoa\App\Support\Host::vcards();
     }
 
     protected function payPages()

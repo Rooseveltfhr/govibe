@@ -31,6 +31,12 @@ return [
     | créations — rien n'est jamais supprimé. Allumer seulement après avoir lu `tagtoa:subscriptions:expiry-report`.
     */
     'enforce_expiry'    => (bool) env('TAGTOA_ENFORCE_EXPIRY', false),
+
+    /*
+    | HSTS (F-4). 0 = ÉTEINT (défaut) : posé trop tôt, il rend le domaine inaccessible en clair pour des mois, même pendant un incident de
+    | certificat. À n'activer (jours, ex. 30 puis 180) qu'une fois TOUT le site vérifié en HTTPS. Jamais includeSubDomains.
+    */
+    'hsts_days'         => (int) env('TAGTOA_HSTS_DAYS', 0),
     'expiry_grace_days' => (int) env('TAGTOA_EXPIRY_GRACE_DAYS', 7),
 
     /*

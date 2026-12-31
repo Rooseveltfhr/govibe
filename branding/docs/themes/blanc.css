@@ -1,0 +1,11 @@
+/* Thème « blanc » — brouillon validé sur l'écran d'accueil. À charger APRÈS modules.css ; à compléter (cartes, formulaires, pied de page) si retenu. */
+:root{--black:#ffffff;--ink:#f1f4f9;--paper:#ffffff;--gold:#c8102e;--gold-2:#c8102e;--gold-grad:linear-gradient(#c8102e,#c8102e);--line:rgba(11,37,69,.14);--muted:rgba(11,37,69,.72)}
+body{background:#fff;color:#0b2545}h1,h2,h3{color:#0b2545}.site-header,.site-header.scrolled{background:rgba(255,255,255,.96)}
+.brand{color:#0b2545}.brand .mark{background:#0b2545;color:#fff}.nav-links a,.nav-more-btn{color:#0b2545}.nav-links a.active{color:#c8102e}
+.lang-switch{border-color:rgba(11,37,69,.2)}.lang-switch button{color:#0b2545}.lang-switch button.on{background:#0b2545;color:#fff}
+.hero::before,.hero::after{display:none}.hero h1,.hero h1 .line{color:#0b2545}
+.gold-text{background:none!important;-webkit-text-fill-color:#c8102e;color:#c8102e}.lead{color:rgba(11,37,69,.78)}.hero-sub{color:rgba(11,37,69,.7)}.hero-sub b{color:#0b2545}
+.pill-row li{border-color:rgba(11,37,69,.3);color:#0b2545}.btn-gold{color:#fff;box-shadow:none}.btn-ghost{border-color:#0b2545;color:#0b2545}
+.hero-badge{background:#fff;border-color:rgba(11,37,69,.2);color:#0b2545}.hero-badge b{color:#c8102e}
+.stat{background:#f1f4f9}.stats{background:rgba(11,37,69,.1);border-color:rgba(11,37,69,.1)}.stat .num{background:none;-webkit-text-fill-color:#0b2545;color:#0b2545}.stat .label{color:rgba(11,37,69,.7)}
+.ribbon{background:#0b2545}.kicker{color:#c8102e}.kicker::before{background:#c8102e}.nav-links a::after{background:#c8102e}

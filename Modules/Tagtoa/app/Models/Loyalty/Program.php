@@ -2,7 +2,6 @@
 
 namespace Modules\Tagtoa\App\Models\Loyalty;
 
-use App\Models\Vcard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -42,7 +41,7 @@ class Program extends Model
 
     public function vcard(): BelongsTo
     {
-        return $this->belongsTo(Vcard::class, 'vcard_id');
+        return $this->belongsTo(\Modules\Tagtoa\App\Support\Host::vcardClass(), 'vcard_id');
     }
 
     public function cards(): HasMany

@@ -1,0 +1,105 @@
+name: Deploy rooseveltforestal.com (branding) to VPS
+
+# Publie le dossier branding/ sur le VPS (DirectAdmin) via SSH + rsync — mêmes secrets que « Deploy TAGTOA to VPS ».
+# - push sur main touchant branding/  → déploiement réel
+# - bouton manuel (Actions → Run workflow) → SIMULATION par défaut (dry_run coché) pour vérifier avant d'écrire
+#
+# Secrets utilisés : VPS_SSH_KEY, VPS_HOST, VPS_USER, VPS_PORT (existants)
+# Dossier cible    : secret optionnel VPS_BRANDING_PATH (ex. /home/admin/domains/rooseveltforestal.com/public_html)
+#                    sinon déduit de VPS_APP_PATH : <racine>/domains/rooseveltforestal.com/public_html
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simulation seulement (ne modifie rien sur le VPS)"
+        type: boolean
+        default: true
+  push:
+    branches: ["main"]
+    paths: ["branding/**", ".github/workflows/deploy-branding.yml"]
+
+concurrency:
+  group: deploy-branding
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Sync branding/ → docroot
+    runs-on: ubuntu-latest
+    env:
+      DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Vérifier que header/footer/head/scripts sont synchronisés
+        run: |
+          node branding/tools/sync-chrome.mjs
+          git diff --stat -- branding | tail -3 || true
+
+      - name: Setup SSH key
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          PORT="${{ secrets.VPS_PORT }}"; PORT="${PORT:-22}"
+          ssh-keyscan -p "$PORT" "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Déterminer le dossier cible
+        id: dest
+        run: |
+          DEST="${{ secrets.VPS_BRANDING_PATH }}"
+          if [ -z "$DEST" ]; then
+            APP="${{ secrets.VPS_APP_PATH }}"
+            case "$APP" in
+              */domains/*) DEST="${APP%%/domains/*}/domains/rooseveltforestal.com/public_html" ;;
+              *) echo "::error::Définir le secret VPS_BRANDING_PATH (dossier public_html de rooseveltforestal.com)"; exit 1 ;;
+            esac
+          fi
+          echo "path=$DEST" >> "$GITHUB_OUTPUT"
+          echo "Dossier cible : $DEST   (simulation : $DRY)"
+
+      - name: Le dossier existe-t-il sur le VPS ?
+        run: |
+          PORT="${{ secrets.VPS_PORT }}"; PORT="${PORT:-22}"
+          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "test -d '${{ steps.dest.outputs.path }}' || { echo 'Dossier introuvable : ${{ steps.dest.outputs.path }} — ajoutez le domaine dans DirectAdmin ou corrigez VPS_BRANDING_PATH'; exit 1; }; php -v | head -1"
+
+      - name: Rsync du site (données et uploads préservés)
+        run: |
+          PORT="${{ secrets.VPS_PORT }}"; PORT="${PORT:-22}"
+          FLAGS="-az --delete --itemize-changes"; [ "$DRY" = "true" ] && FLAGS="$FLAGS --dry-run"
+          rsync $FLAGS \
+            -e "ssh -i ~/.ssh/id_deploy -p $PORT -o StrictHostKeyChecking=accept-new" \
+            --exclude 'data/' --exclude 'uploads/' \
+            --exclude 'tools/' --exclude 'docs/' --exclude '*.md' --exclude '.gitignore' \
+            --exclude '.well-known/' --exclude 'cgi-bin/' --exclude '.user.ini' --exclude 'php.ini' --exclude 'error_log' --exclude '*.log' --exclude '.htpasswd' \
+            branding/ \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:${{ steps.dest.outputs.path }}/"
+
+      - name: Dossiers data/ et uploads/ (protection .htaccess créée seulement si absente)
+        run: |
+          PORT="${{ secrets.VPS_PORT }}"; PORT="${PORT:-22}"
+          DEST="${{ steps.dest.outputs.path }}"
+          [ "$DRY" = "true" ] && { echo "Simulation : étape ignorée"; exit 0; }
+          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "mkdir -p '$DEST/data' '$DEST/uploads'"
+          for d in data uploads; do
+            rsync -az --ignore-existing -e "ssh -i ~/.ssh/id_deploy -p $PORT -o StrictHostKeyChecking=accept-new" \
+              "branding/$d/" "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:$DEST/$d/"
+          done
+          ssh -i ~/.ssh/id_deploy -p "$PORT" -o StrictHostKeyChecking=accept-new "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "chmod 755 '$DEST/data' '$DEST/uploads'"
+
+      - name: Vérification publique (non bloquante)
+        run: |
+          [ "$DRY" = "true" ] && { echo "Simulation : étape ignorée"; exit 0; }
+          sleep 3
+          for p in / /nou-pa-nan-bel-diskou-anko/ /mouvman/ /programme /engagement /sitemap.xml /data/ /app/core.php; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -L --max-time 20 "https://rooseveltforestal.com$p" 2>/dev/null || echo 000)
+            echo "  https://rooseveltforestal.com$p -> $code"
+          done
+          echo "Attendu : 200 partout, sauf /data/ et /app/core.php en 403/404."

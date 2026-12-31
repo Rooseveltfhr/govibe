@@ -104,15 +104,7 @@ class Tenant
     /** Le COMPTE connecté — le propriétaire, pas le commerce. */
     public static function account(): ?string
     {
-        if (function_exists('getLogInTenantId')) {
-            try {
-                return getLogInTenantId();
-            } catch (\Throwable $e) {
-                // helper indisponible : on continue avec l'utilisateur
-            }
-        }
-
-        return optional(auth()->user())->tenant_id;
+        return Host::accountId();
     }
 
     /** Bascule vers un autre commerce du même compte. Refuse le reste. */
@@ -171,15 +163,7 @@ class Tenant
     /** Utilisateur connecté. */
     public static function user()
     {
-        if (function_exists('getLogInUser')) {
-            try {
-                return getLogInUser();
-            } catch (\Throwable $e) {
-                // ignore
-            }
-        }
-
-        return auth()->user();
+        return Host::user();
     }
 
     /** Devise du commerce courant, sinon celle par défaut. */

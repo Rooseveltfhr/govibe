@@ -101,10 +101,10 @@ class PublicController extends Controller
         abort_unless($menu->ordering_enabled, 404);
 
         $data = $request->validate([
-            'items'              => ['required', 'array', 'min:1'],
+            'items'              => ['required', 'array', 'min:1', 'max:100'],
             'items.*.id'         => ['required', 'integer'],
             'items.*.qty'        => ['required', 'integer', 'min:1', 'max:99'],
-            'items.*.options'    => ['nullable', 'array'],
+            'items.*.options'    => ['nullable', 'array', 'max:30'],
             'items.*.options.*'  => ['integer'],
             'order_type'         => ['nullable', 'string', Rule::in(Order::ORDER_TYPES)],
             'tip'                => ['nullable', 'numeric', 'min:0', 'max:999999'],

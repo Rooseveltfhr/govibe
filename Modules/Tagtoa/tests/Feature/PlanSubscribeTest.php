@@ -41,7 +41,7 @@ class PlanSubscribeTest extends TestCase
         parent::tearDown();
     }
 
-    /** @dataProvider quoteOnlyPlans */
+    #[\PHPUnit\Framework\Attributes\DataProvider('quoteOnlyPlans')]
     public function test_a_quote_only_plan_cannot_be_self_granted(string $plan): void
     {
         $this->post(route('tagtoa.plan.subscribe'), ['plan' => $plan])

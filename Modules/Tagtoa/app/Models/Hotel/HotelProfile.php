@@ -20,7 +20,7 @@ class HotelProfile extends Model
 
     protected $fillable = [
         'tenant_id', 'description', 'cover_path', 'rooms_count',
-        'reception_phone', 'reception_email', 'reception_24h', 'reception_hours',
+        'reception_phone', 'reception_email', 'reception_whatsapp', 'reception_24h', 'reception_hours',
         'facilities', 'languages', 'room_service_enabled', 'guest_info',
     ];
 

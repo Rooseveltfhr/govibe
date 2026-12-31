@@ -277,9 +277,8 @@ class PosSyncCorrectnessTest extends TestCase
      * `$claimed` est un DÉCALAGE en secondes (calculé AU MOMENT du test, jamais
      * à la collecte des données : une suite longue ferait glisser l'heure) ou
      * un texte tel quel.
-     *
-     * @dataProvider outsideTheWindow
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('outsideTheWindow')]
     public function test_a_time_outside_the_window_is_not_trusted_but_is_flagged_with_the_claimed_value(int|string $claimed, string $reason): void
     {
         $t = $this->caisse();

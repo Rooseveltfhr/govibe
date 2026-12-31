@@ -99,7 +99,7 @@ class PublicController extends Controller
             'buyer_name'  => ['required', 'string', 'max:120'],
             'buyer_phone' => ['nullable', 'string', 'max:40'],
             'buyer_email' => ['nullable', 'email', 'max:120'],
-            'qty'         => ['required', 'array'],
+            'qty'         => ['required', 'array', 'max:50'],
             'qty.*'       => ['nullable', 'integer', 'min:0', 'max:50'],
             'expected_total' => ['nullable', 'numeric', 'min:0'],
         ]);

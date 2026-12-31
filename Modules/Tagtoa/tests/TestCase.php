@@ -99,11 +99,10 @@ abstract class TestCase extends BaseTestCase
         // langue par défaut de Laravel — ce qui EST arrivé avant que cette
         // ligne n'existe : la moitié d'une suite de tests multilingue passait
         // par coïncidence, l'autre échouait sans qu'on comprenne pourquoi.
-        $router->middleware([
+        $router->middleware(array_merge([
             \Illuminate\Session\Middleware\StartSession::class,
             \Illuminate\View\Middleware\ShareErrorsFromSession::class,
-            \Modules\Tagtoa\App\Http\Middleware\SetLocale::class,
-        ])->group(function () {
+        ], \Modules\Tagtoa\App\Providers\RouteServiceProvider::MODULE_MIDDLEWARE))->group(function () {
             require __DIR__.'/../routes/web.php';
         });
 

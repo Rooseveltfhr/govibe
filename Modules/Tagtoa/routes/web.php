@@ -48,26 +48,26 @@ Route::get('/pay/{alias}', [PayPublic::class, 'show'])->name('tagtoa.pay.show');
 // donc jamais confondue avec un alias de page de paiement (`/pay/{alias}` n'a
 // qu'UN segment après /pay).
 Route::get('/pay/order/{type}/{reference}', [\Modules\Tagtoa\App\Http\Controllers\Pay\OrderPayController::class, 'show'])
-    ->middleware('throttle:60,1')->name('tagtoa.pay.order');
+    ->middleware('throttle:60,1,pay-order')->name('tagtoa.pay.order');
 Route::post('/pay/order/{type}/{reference}/claim', [\Modules\Tagtoa\App\Http\Controllers\Pay\OrderPayController::class, 'claim'])
     // 30/min : derrière un réseau mobile partagé, plusieurs clients ont la même adresse IP.
-    ->middleware('throttle:30,1')->name('tagtoa.pay.order.claim');
-Route::get('/pay/{alias}/checkout/{method}', [PayPublic::class, 'checkout'])->name('tagtoa.pay.checkout');
+    ->middleware('throttle:30,1,pay-order-claim')->name('tagtoa.pay.order.claim');
+Route::get('/pay/{alias}/checkout/{method}', [PayPublic::class, 'checkout'])->middleware('throttle:30,1,pay-checkout')->name('tagtoa.pay.checkout');
 // Paiement par CARTE TAGTOA (closed-loop) : tap NFC/UID + PIN → débit instantané.
-Route::post('/pay/{alias}/card/charge', [PayPublic::class, 'cardCharge'])->middleware('throttle:20,1')->name('tagtoa.pay.card.charge');
+Route::post('/pay/{alias}/card/charge', [PayPublic::class, 'cardCharge'])->middleware('throttle:20,1,pay-card-charge')->name('tagtoa.pay.card.charge');
 // Recharge EN LIGNE d'une carte TAGTOA par le titulaire (public).
 Route::get('/card/recharge', [\Modules\Tagtoa\App\Http\Controllers\Card\PublicController::class, 'recharge'])->name('tagtoa.card.recharge');
-Route::post('/card/recharge', [\Modules\Tagtoa\App\Http\Controllers\Card\PublicController::class, 'start'])->middleware('throttle:20,1')->name('tagtoa.card.recharge.start');
+Route::post('/card/recharge', [\Modules\Tagtoa\App\Http\Controllers\Card\PublicController::class, 'start'])->middleware('throttle:20,1,card-recharge')->name('tagtoa.card.recharge.start');
 // Paiement en ligne via passerelle API (MonCash…). Public.
 // (`/pay/result` est déclarée plus haut, avant `/pay/{alias}` — voir le commentaire.)
-Route::get('/pay/checkout/{gateway}/{type}/{orderId}', [\Modules\Tagtoa\App\Http\Controllers\Pay\CheckoutController::class, 'start'])->middleware('throttle:30,1')->name('tagtoa.pay.online.start');
+Route::get('/pay/checkout/{gateway}/{type}/{orderId}', [\Modules\Tagtoa\App\Http\Controllers\Pay\CheckoutController::class, 'start'])->middleware('throttle:30,1,pay-online-start')->name('tagtoa.pay.online.start');
 Route::get('/pay/{gateway}/return', [\Modules\Tagtoa\App\Http\Controllers\Pay\CheckoutController::class, 'return'])->name('tagtoa.pay.online.return');
-Route::post('/pay/{gateway}/webhook', [\Modules\Tagtoa\App\Http\Controllers\Pay\CheckoutController::class, 'webhook'])->middleware('throttle:60,1')->name('tagtoa.pay.online.webhook');
-Route::get('/loyalty/card/{token}', [LoyaltyPublic::class, 'show'])->name('tagtoa.loyalty.card');
-Route::get('/links/{alias}', [LinksPublic::class, 'show'])->name('tagtoa.links.show');
+Route::post('/pay/{gateway}/webhook', [\Modules\Tagtoa\App\Http\Controllers\Pay\CheckoutController::class, 'webhook'])->middleware('throttle:60,1,pay-online-webhook')->name('tagtoa.pay.online.webhook');
+Route::get('/loyalty/card/{token}', [LoyaltyPublic::class, 'show'])->middleware('throttle:60,1,loyalty-card')->name('tagtoa.loyalty.card');
+Route::get('/links/{alias}', [LinksPublic::class, 'show'])->middleware('throttle:120,1,links-show')->name('tagtoa.links.show');
 // Débit borné : l'identifiant est séquentiel, donc énumérable. Le plafond
 // ne rend pas l'énumération impossible, il la rend lente et visible.
-Route::get('/links/go/{link}', [LinksPublic::class, 'go'])->middleware('throttle:60,1')->name('tagtoa.links.go');
+Route::get('/links/go/{link}', [LinksPublic::class, 'go'])->middleware('throttle:60,1,links-go')->name('tagtoa.links.go');
 Route::get('/site/{alias}', [SitePublic::class, 'show'])->name('tagtoa.site.show');
 // Page de paiement hébergée pour un paiement créé via l'API développeur.
 Route::get('/pay/i/{reference}', [PayPublic::class, 'apiCheckout'])->name('tagtoa.pay.api.checkout');
@@ -76,12 +76,27 @@ Route::get('/pay/i/{reference}', [PayPublic::class, 'apiCheckout'])->name('tagto
 // connecté. Débit large : c'est la requête la plus fréquente de la plateforme.
 Route::get('/s/{standId}', [\Modules\Tagtoa\App\Http\Controllers\Stand\StandPublicController::class, 'show'])
     ->middleware('throttle:300,1,stand-scan')->name('tagtoa.stand.show');
+// HC-1 — service worker de la messagerie (la page de conversation s'ouvre même sans réseau). Déclaré AVANT `/h/{standId}` :
+// sinon « sw.js » serait lu comme l'identifiant d'un support.
+Route::get('/h/sw.js', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'serviceWorker'])
+    ->middleware('throttle:120,1,hotel-chat-sw')->name('tagtoa.hotel.chat.sw');
 // H4 — portail de la chambre d'hôtel derrière le QR. Public ; TOUT est revérifié à chaque requête.
 Route::get('/h/{standId}', [\Modules\Tagtoa\App\Http\Controllers\Hotel\PortalController::class, 'show'])
     ->middleware('throttle:300,1,hotel-portal')->name('tagtoa.hotel.portal');
 // H5 — demandes de l'invité (sans compte). Création : jeton récent + plafonds ; suivi : référence + secret de 128 bits.
 Route::post('/h/{standId}/request', [\Modules\Tagtoa\App\Http\Controllers\Hotel\PortalController::class, 'request'])
     ->middleware('throttle:60,1,hotel-request')->name('tagtoa.hotel.request');
+// HC-1 — messagerie invité ↔ réception (sans compte). Ouverture : jeton récent + plafonds ; ensuite référence + secret de 128 bits.
+// Les lectures (toutes les 3 s tant que la conversation est ouverte) ont un plafond par ADRESSE très large — un Wi-Fi d'hôtel partage
+// la sienne entre des dizaines d'invités — et un vrai plafond par CONVERSATION dans le contrôleur.
+Route::post('/h/{standId}/chat', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'start'])
+    ->middleware('throttle:60,1,hotel-chat-start')->name('tagtoa.hotel.chat.start');
+Route::get('/h/chat/{reference}/{secret}', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'show'])
+    ->middleware('throttle:300,1,hotel-chat')->name('tagtoa.hotel.chat');
+Route::get('/h/chat/{reference}/{secret}/feed', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'feed'])
+    ->middleware('throttle:3000,1,hotel-chat-feed')->name('tagtoa.hotel.chat.feed');
+Route::post('/h/chat/{reference}/{secret}/send', [\Modules\Tagtoa\App\Http\Controllers\Hotel\ChatController::class, 'send'])
+    ->middleware('throttle:600,1,hotel-chat-send')->name('tagtoa.hotel.chat.send');
 Route::get('/h/track/{reference}/{secret}', [\Modules\Tagtoa\App\Http\Controllers\Hotel\PortalController::class, 'track'])
     ->middleware('throttle:120,1,hotel-track')->name('tagtoa.hotel.track');
 Route::post('/h/track/{reference}/{secret}/cancel', [\Modules\Tagtoa\App\Http\Controllers\Hotel\PortalController::class, 'cancel'])
@@ -102,8 +117,8 @@ Route::post('/s/{standId}/verify', [\Modules\Tagtoa\App\Http\Controllers\Stand\S
     ->middleware('throttle:20,1,stand-verify')->name('tagtoa.stand.verify');
 
 Route::get('/menu/{alias}', [MenuPublic::class, 'show'])->name('tagtoa.menu.show');
-Route::get('/menu/order/{reference}', [MenuPublic::class, 'track'])->name('tagtoa.menu.track');
-Route::get('/menu/order/{reference}/status', [MenuPublic::class, 'status'])->name('tagtoa.menu.track.status');
+Route::get('/menu/order/{reference}', [MenuPublic::class, 'track'])->middleware('throttle:60,1,menu-track')->name('tagtoa.menu.track');
+Route::get('/menu/order/{reference}/status', [MenuPublic::class, 'status'])->middleware('throttle:600,1,menu-status')->name('tagtoa.menu.track.status');
 
 // PWA (installable + hors ligne) — un client dont la connexion est mauvaise
 // ou coupée doit pouvoir rouvrir une carte déjà vue. Public : c'est le client
@@ -115,11 +130,11 @@ Route::get('/menu/{alias}/icon.svg', [MenuPublic::class, 'icon'])->name('tagtoa.
 Route::get('/store/{alias}', [\Modules\Tagtoa\App\Http\Controllers\Store\PublicController::class, 'show'])->name('tagtoa.store.show');
 Route::get('/events', [EventPublic::class, 'index'])->name('tagtoa.events.index');
 Route::get('/event/{alias}', [EventPublic::class, 'show'])->name('tagtoa.event.show');
-Route::get('/event/order/{reference}', [EventPublic::class, 'order'])->name('tagtoa.event.order');
+Route::get('/event/order/{reference}', [EventPublic::class, 'order'])->middleware('throttle:60,1,event-order')->name('tagtoa.event.order');
 // Paiement d'une commande de billets par Carte TAGTOA (closed-loop).
-Route::post('/event/order/{reference}/card-pay', [EventPublic::class, 'cardPay'])->middleware('throttle:20,1')->name('tagtoa.event.order.card');
-Route::get('/event/ticket/{code}', [EventPublic::class, 'ticket'])->name('tagtoa.event.ticket');
-Route::get('/event/wallet/receipt/{reference}', [EventPublic::class, 'walletReceipt'])->name('tagtoa.event.wallet.receipt');
+Route::post('/event/order/{reference}/card-pay', [EventPublic::class, 'cardPay'])->middleware('throttle:20,1,event-card-pay')->name('tagtoa.event.order.card');
+Route::get('/event/ticket/{code}', [EventPublic::class, 'ticket'])->middleware('throttle:60,1,event-ticket')->name('tagtoa.event.ticket');
+Route::get('/event/wallet/receipt/{reference}', [EventPublic::class, 'walletReceipt'])->middleware('throttle:30,1,event-receipt')->name('tagtoa.event.wallet.receipt');
 Route::get('/book/{alias}', [BookingPublic::class, 'show'])->name('tagtoa.booking.show');
 
 // Assets tiers auto-hébergés (souverains) — servis depuis notre origine, pas
@@ -164,7 +179,7 @@ Route::prefix('event/staff/{alias}')->name('tagtoa.event.staff.')->middleware('t
 // ---------- DASHBOARD (back-office marchand) ----------
 // Middleware aligné sur le back-office Biztap (confirmé dans routes/web.php) :
 // auth + valid.user + role:admin + multi_tenant (initialise le tenant courant
-// pour getLogInTenantId()). Retirer/adapter si votre groupe diffère.
+// pour Host::accountId()). Retirer/adapter si votre groupe diffère.
 // RequireTenant (CS-11b) : sans commerce, le tableau de bord reste fermé — sinon
 // la portée automatique, ouverte quand Tenant::id() est null, montrerait TOUT.
 Route::middleware(['auth', 'valid.user', 'role:admin|super_admin', 'multi_tenant', \Modules\Tagtoa\App\Http\Middleware\RequireTenant::class])->prefix('tagtoa')->group(function () {
@@ -411,6 +426,13 @@ Route::middleware(['auth', 'valid.user', 'role:admin|super_admin', 'multi_tenant
         Route::get('/board/alerts', [$board, 'alerts'])->middleware('throttle:60,1')->name('board.alerts');
         Route::post('/board/{id}/status', [$board, 'status'])->whereNumber('id')->name('board.status');
         Route::post('/board/reservations/{id}/status', [$board, 'reservationStatus'])->whereNumber('id')->name('board.reservation.status');
+        // HC-1 — messagerie avec les invités (réception, gérant, patron).
+        $chat = \Modules\Tagtoa\App\Http\Controllers\Hotel\ChatBoardController::class;
+        Route::get('/board/messages', [$chat, 'index'])->name('board.messages');
+        Route::get('/board/messages/{id}', [$chat, 'show'])->whereNumber('id')->name('board.thread');
+        Route::get('/board/messages/{id}/feed', [$chat, 'feed'])->whereNumber('id')->middleware('throttle:240,1')->name('board.thread.feed');
+        Route::post('/board/messages/{id}/reply', [$chat, 'reply'])->whereNumber('id')->middleware('throttle:120,1')->name('board.thread.reply');
+        Route::post('/board/messages/{id}/close', [$chat, 'close'])->whereNumber('id')->middleware('throttle:60,1')->name('board.thread.close');
         // H5 — demandes des invités (liste et traitement). Rôles du personnel et alertes : H6.
         Route::get('/requests', [\Modules\Tagtoa\App\Http\Controllers\Hotel\RequestController::class, 'index'])->name('requests');
         Route::post('/requests/bulk', [\Modules\Tagtoa\App\Http\Controllers\Hotel\RequestController::class, 'bulk'])->name('requests.bulk');

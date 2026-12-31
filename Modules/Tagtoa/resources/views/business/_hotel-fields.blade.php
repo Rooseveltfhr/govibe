@@ -34,6 +34,9 @@
                     placeholder="{{ __('Téléphone de la réception') }}" value="{{ old('hotel.reception_phone', $hotel->reception_phone) }}"></div>
         <div><input class="inp" type="email" name="hotel[reception_email]" maxlength="120"
                     placeholder="{{ __('E-mail de la réception') }}" value="{{ old('hotel.reception_email', $hotel->reception_email) }}"></div>
+        <div><input class="inp" name="hotel[reception_whatsapp]" maxlength="30" inputmode="tel"
+                    placeholder="{{ __('WhatsApp de la réception (ex. +509 37 12 34 56)') }}"
+                    value="{{ old('hotel.reception_whatsapp', ($hotel->reception_whatsapp ?? null) ? '+'.$hotel->reception_whatsapp : '') }}"></div>
     </div>
     <div class="chipwrap" style="margin-top:8px">
         <label class="chip">

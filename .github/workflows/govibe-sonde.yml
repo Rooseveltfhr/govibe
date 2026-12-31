@@ -1,0 +1,216 @@
+name: GOVIBE — le site répond-il ?
+
+# Une sonde qui n'utilise PAS SSH.
+#
+# Jusqu'ici, la seule chose qui vérifiait que govibeht.com répond vivait à la
+# fin du déploiement — donc derrière une connexion SSH au VPS. Quand le SSH
+# tombe, comme fin décembre 2026 (« ssh: connect to host *** port 22:
+# Connection timed out »), ce contrôle ne s'exécute plus du tout : on ne sait
+# alors plus dire si le site est en panne ou si seul le déploiement est cassé.
+# Les deux appellent pourtant des gestes très différents.
+#
+# Ce workflow ne fait que des requêtes HTTP depuis le runner GitHub, qui a un
+# accès internet normal. Aucun secret, aucune écriture, rien sur le serveur.
+
+on:
+  workflow_dispatch:
+    inputs:
+      hote:
+        description: "Hôte à sonder"
+        type: string
+        default: "www.govibeht.com"
+
+concurrency:
+  group: govibe-sonde
+  cancel-in-progress: false
+
+jobs:
+  sonde:
+    name: Sonder les pages publiques
+    runs-on: ubuntu-latest
+    steps:
+      - name: Interroger le site
+        env:
+          HOTE: ${{ inputs.hote || 'www.govibeht.com' }}
+        run: |
+          # GitHub lance ce script avec « bash -e » : la première commande qui
+          # échoue tue tout. Or une sonde doit justement survivre aux échecs —
+          # c'est la liste complète des pages qui dit si le site entier est à
+          # terre ou si une seule page a un problème. « set -uo pipefail » ne
+          # retire PAS le -e posé sur la ligne d'appel ; seul « set +e » le
+          # fait, et sans lui la sonde meurt au premier curl en échec sans
+          # avoir rien écrit.
+          set +e
+          set -uo pipefail
+
+          BASE="https://$HOTE"
+          ECHEC=0
+          DEBOUT=0
+          TOTAL=0
+          DERNIER_CURL=""
+          APPLI="inconnu"
+          SANS_TLS="non"
+
+          # « Injoignable » ne suffit pas : un nom qui ne se résout plus, un
+          # serveur qui refuse la connexion et un port filtré se soignent à
+          # trois endroits différents — le registraire, l'hébergeur, le
+          # pare-feu. curl distingue les trois par son code de sortie ; les
+          # confondre, c'est chercher la panne au mauvais endroit.
+          pourquoi() {
+            case "$1" in
+              6)  echo "le nom ne se résout pas (DNS ou domaine)" ;;
+              7)  echo "connexion refusée (serveur arrêté ou port fermé)" ;;
+              28) echo "délai dépassé (port filtré ou machine muette)" ;;
+              35|60) echo "problème TLS (certificat)" ;;
+              *)  echo "erreur curl $1" ;;
+            esac
+          }
+
+          sonder() {
+            local chemin="$1" role="$2"
+            local sortie code temps curlcode
+            TOTAL=$((TOTAL + 1))
+
+            # --max-time généreux : un serveur qui rame n'est pas un serveur
+            # mort, et les deux se traitent différemment.
+            sortie=$(curl -sS -o /dev/null -w '%{http_code} %{time_total}' \
+                          --max-time 45 "$BASE$chemin" 2>/dev/null)
+            curlcode=$?
+
+            # Quand seul le certificat bloque, toutes les pages rendraient le
+            # même défaut et l'on n'apprendrait rien de l'application. On
+            # repasse alors sans vérifier, pour savoir si les pages EXISTENT —
+            # le défaut de certificat reste dit par l'épreuve de connexion.
+            if [ "$curlcode" = "60" ] || [ "$curlcode" = "35" ]; then
+              sortie=$(curl -sS -o /dev/null -w '%{http_code} %{time_total}' \
+                            --max-time 45 --insecure "$BASE$chemin" 2>/dev/null)
+              curlcode=$?
+              SANS_TLS="oui"
+            fi
+
+            read -r code temps <<< "${sortie:-000 0}"
+            [ -n "$code" ] || code="000"
+
+            if [ "$curlcode" -ne 0 ]; then
+              echo "  ✗ $chemin → $(pourquoi "$curlcode")   ($role)"
+              ECHEC=$((ECHEC + 1))
+              DERNIER_CURL="$curlcode"
+              return
+            fi
+
+            case "$code" in
+              2*|3*)
+                echo "  ✓ $chemin → $code   (${temps}s · $role)"
+                DEBOUT=$((DEBOUT + 1))
+                ;;
+              *)
+                echo "  ✗ $chemin → $code   (${temps}s · $role)"
+                ECHEC=$((ECHEC + 1))
+                ;;
+            esac
+          }
+
+          echo "Sonde de $BASE"
+          echo
+
+          # Le nom se résout-il, et vers quoi ? C'est la première chose à
+          # savoir : un domaine expiré et un serveur éteint donnent la même
+          # page blanche au visiteur, mais pas le même coup de téléphone.
+          echo "Résolution DNS :"
+          getent ahosts "$HOTE" | awk '{print "  " $1}' | sort -u || echo "  (le nom ne se résout pas)"
+          echo
+
+          # Le serveur répond-il tout court ? Un certificat invalide et une
+          # machine éteinte donnent la même page blanche au visiteur, mais la
+          # première se règle en une commande sur le serveur, la seconde pas.
+          echo "Épreuve de la connexion :"
+          CLAIR=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "http://$HOTE/" 2>/dev/null)
+          echo "  http  (port 80, sans TLS) → ${CLAIR:-aucune réponse}"
+          TLS=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 --insecure "https://$HOTE/" 2>/dev/null)
+          echo "  https sans vérifier le certificat → ${TLS:-aucune réponse}"
+          echo "  détail TLS : $(curl -sS -o /dev/null --max-time 20 "https://$HOTE/" 2>&1 | head -1)"
+
+          # Qui répond, au juste ? Un serveur fraîchement monté sert souvent
+          # une page d'accueil d'hébergeur avec un 200 tout aussi franc que le
+          # vrai site. Réparer le certificat suffit dans un cas ; dans l'autre
+          # il faut encore y déployer l'application.
+          TITRE=$(curl -sSL --max-time 25 --insecure "https://$HOTE/" 2>/dev/null \
+                  | tr -d '\n' | grep -oiE '<title>[^<]*' | head -1 | cut -c8-120)
+          echo "  titre de la page servie : ${TITRE:-(aucun)}"
+
+          # « govibeht.com » CONTIENT « govibe » : chercher cette sous-chaîne
+          # prenait la page de garde de l'hébergeur — dont le titre est
+          # justement le nom de domaine — pour l'application. L'application,
+          # elle, titre « GOVIBE Innovation Hub ». On exige donc la marque,
+          # pas le domaine.
+          case "$(printf '%s' "$TITRE" | tr '[:upper:]' '[:lower:]')" in
+            *"innovation hub"*)
+              echo "  → c'est bien l'application GOVIBE qui répond."
+              APPLI="oui" ;;
+            "")
+              echo "  → page sans titre : impossible de dire qui répond."
+              APPLI="inconnu" ;;
+            *)
+              echo "  → ATTENTION : ce n'est PAS l'application, mais une page titrée « ${TITRE} »."
+              APPLI="non" ;;
+          esac
+          echo
+
+          sonder "/"                        "accueil"
+          sonder "/about"                   "à propos"
+          sonder "/enquete"                 "enquête besoins"
+          sonder "/fiche-technique"         "formulaire agent"
+          sonder "/landry"                  "réservation LANDRY"
+          sonder "/sites-web"               "offre sites web"
+          sonder "/formation/formation-ai"  "inscription formation"
+          sonder "/paiement"                "moyens de paiement"
+          sonder "/erp/login"               "connexion ERP"
+          sonder "/portail/connexion"       "connexion portail"
+          sonder "/up"                      "sonde de disponibilité"
+
+          echo
+          echo "$DEBOUT page(s) debout sur $TOTAL."
+
+          # Un site entièrement injoignable et un site qui sert des erreurs sur
+          # une page ne demandent pas le même geste : le premier relève de
+          # l'hébergement, le second du code. Le résumé le dit avant tout.
+          # Le certificat et l'application sont deux pannes distinctes, et elles
+          # peuvent tenir ensemble. Les annoncer séparément évite de croire
+          # qu'un seul geste suffira.
+          if [ "$SANS_TLS" = "oui" ]; then
+            echo "::error::Le certificat de $HOTE est invalide (auto-signé) : le visiteur voit un avertissement de sécurité au lieu du site. Les pages ci-dessus ont été sondées SANS vérifier le certificat."
+          fi
+
+          if [ "$APPLI" = "non" ]; then
+            echo "::error::Ce n'est pas l'application GOVIBE qui est servie sur cet hôte, mais une page de garde. Installer un certificat ne suffira pas : il faut aussi y déployer l'application."
+            exit 1
+          fi
+
+          if [ "$DEBOUT" -eq 0 ]; then
+            case "${CLAIR:-}${TLS:-}" in
+              *[2-5][0-9][0-9]*)
+                echo "::error::Le serveur RÉPOND mais aucune page n'aboutit. Le serveur web tourne : c'est l'application qu'il faut regarder."
+                exit 1
+                ;;
+            esac
+
+            case "${DERNIER_CURL:-}" in
+              6)  echo "::error::Aucune page ne répond, et le nom ne se résout plus. C'est le DOMAINE ou ses DNS — registraire, pas hébergeur, pas code." ;;
+              7)  echo "::error::Aucune page ne répond : la connexion est refusée. Le serveur web est arrêté ou le port est fermé — c'est l'hébergement." ;;
+              28) echo "::error::Aucune page ne répond : délai dépassé. La machine ne répond pas ou le port est filtré — c'est l'hébergement." ;;
+              *)  echo "::error::Aucune page ne répond. Le serveur est injoignable — c'est l'hébergement qu'il faut regarder, pas le code." ;;
+            esac
+            exit 1
+          fi
+
+          if [ "$ECHEC" -ne 0 ]; then
+            echo "::error::Le serveur répond, mais $ECHEC page(s) sont en erreur. Le site tourne : c'est l'application qu'il faut regarder."
+            exit 1
+          fi
+
+          if [ "$SANS_TLS" = "oui" ]; then
+            echo "Les pages répondent, mais seulement sans vérifier le certificat."
+            exit 1
+          fi
+
+          echo "✓ Le site est en ligne et toutes les pages sondées répondent."

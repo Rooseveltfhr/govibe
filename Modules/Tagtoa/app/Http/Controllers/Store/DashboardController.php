@@ -3,7 +3,6 @@
 namespace Modules\Tagtoa\App\Http\Controllers\Store;
 
 use App\Http\Controllers\Controller;
-use App\Models\Vcard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;

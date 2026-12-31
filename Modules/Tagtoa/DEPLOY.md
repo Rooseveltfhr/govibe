@@ -228,3 +228,8 @@ composer dump-autoload && php artisan optimize:clear
   `Modules/Tagtoa/routes/web.php` (`auth,valid.user,role:admin,multi_tenant`).
 - HTTPS requis pour la caméra du scanner (Event) et le Web Audio (POS) sur mobile.
 - Aucune table existante n'est modifiée ; rollback sans risque pour les données vcard.
+- **HSTS (`TAGTOA_HSTS_DAYS`)** : éteint par défaut (0). À n'activer qu'une fois TOUT le site vérifié en HTTPS (certificat valide, aucune page en clair),
+  d'abord `30` jours puis plus. Posé trop tôt, il rend le domaine inaccessible en clair pour des mois, même pendant un incident de certificat. Jamais
+  `includeSubDomains`. Retour en arrière : mettre `0` ; les navigateurs gardent la consigne pendant la durée déjà annoncée.
+- **En-têtes de sécurité** : posés par le module sur toutes ses pages (nosniff, Referrer-Policy, X-Frame-Options, Permissions-Policy, CSP de base : cadres/objets/base).
+  Aucun n'écrase un en-tête déjà posé par l'hôte. Vérification : `curl -sI https://<domaine>/ | grep -iE 'x-frame|nosniff|referrer|permissions|content-security'`.

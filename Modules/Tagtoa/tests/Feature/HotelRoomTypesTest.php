@@ -168,7 +168,7 @@ class HotelRoomTypesTest extends TestCase
         $this->assertSame(['keys' => [], 'custom' => []], $moment->inclusions);
     }
 
-    /** @dataProvider invalidPlans */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidPlans')]
     public function test_invalid_plans_are_refused(array $payload, string $champ): void
     {
         $b = $this->commerce('c-a', 'Hôtel Alpha');
