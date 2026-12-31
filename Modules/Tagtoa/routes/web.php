@@ -255,9 +255,12 @@ Route::middleware(['auth', 'valid.user', 'role:admin|super_admin', 'multi_tenant
         Route::get('/orders', [MenuDashboard::class, 'currentOrders'])->name('orders.current');
         // Pastille + son sur TOUTES les pages du tableau de bord (voir partials/order-alert).
         Route::get('/orders/alerts', [MenuDashboard::class, 'alerts'])->name('orders.alerts');
-        Route::get('/kitchen', [MenuDashboard::class, 'currentKitchen'])->name('kitchen.current');
-        Route::get('/delivery', [MenuDashboard::class, 'currentDelivery'])->name('delivery.current');
-        Route::get('/tables', [MenuDashboard::class, 'currentTables'])->name('tables.current');
+        Route::get('/kitchen', [MenuDashboard::class, 'currentKitchen'])->name('kitchen.current')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':kitchen');
+        Route::get('/delivery', [MenuDashboard::class, 'currentDelivery'])->name('delivery.current')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':delivery');
+        Route::get('/tables', [MenuDashboard::class, 'currentTables'])->name('tables.current')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':tables');
         Route::get('/items', [MenuItemController::class, 'currentIndex'])->name('items.current');
 
         Route::post('/', [MenuDashboard::class, 'store'])->name('store');
@@ -288,20 +291,27 @@ Route::middleware(['auth', 'valid.user', 'role:admin|super_admin', 'multi_tenant
         Route::get('/{id}/orders/feed', [MenuDashboard::class, 'ordersFeed'])->name('orders.feed');
 
         // Tables vérifiées par QR/NFC — voir Table::generateCode().
-        Route::get('/{id}/tables', [MenuDashboard::class, 'tables'])->name('tables');
-        Route::post('/{id}/tables', [MenuDashboard::class, 'storeTable'])->name('tables.store');
+        Route::get('/{id}/tables', [MenuDashboard::class, 'tables'])->name('tables')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':tables');
+        Route::post('/{id}/tables', [MenuDashboard::class, 'storeTable'])->name('tables.store')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':tables');
         Route::delete('/{id}/tables/{tableId}', [MenuDashboard::class, 'destroyTable'])
-            ->whereNumber(['id', 'tableId'])->name('tables.destroy');
+            ->whereNumber(['id', 'tableId'])->name('tables.destroy')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':tables');
         Route::get('/{id}/tables/{tableId}/poster', [MenuDashboard::class, 'tablePoster'])
-            ->whereNumber(['id', 'tableId'])->name('tables.poster');
+            ->whereNumber(['id', 'tableId'])->name('tables.poster')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':tables');
 
         // Écran cuisine : lecture seule, pensé pour rester ouvert toute la
         // journée sur une tablette au-dessus du plan de travail — pas un
         // écran qu'on navigue, un écran qu'on surveille du coin de l'œil.
-        Route::get('/{id}/kitchen', [MenuDashboard::class, 'kitchen'])->name('kitchen');
-        Route::get('/{id}/kitchen/feed', [MenuDashboard::class, 'kitchenFeed'])->name('kitchen.feed');
+        Route::get('/{id}/kitchen', [MenuDashboard::class, 'kitchen'])->name('kitchen')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':kitchen');
+        Route::get('/{id}/kitchen/feed', [MenuDashboard::class, 'kitchenFeed'])->name('kitchen.feed')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':kitchen');
         Route::post('/{id}/kitchen/orders/{orderId}/advance', [MenuDashboard::class, 'kitchenAdvance'])
-            ->whereNumber(['id', 'orderId'])->name('kitchen.advance');
+            ->whereNumber(['id', 'orderId'])->name('kitchen.advance')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':kitchen');
         // Identification (PIN) partagée par la cuisine ET la caisse — un seul
         // « qui opère ce menu » par navigateur (StaffService::forMenu()),
         // distinct du login caisse POS (tagtoa_pos_staff).
@@ -312,19 +322,26 @@ Route::middleware(['auth', 'valid.user', 'role:admin|super_admin', 'multi_tenant
         // Écran caisse : complète le cycle ouvert par la cuisine — sert et
         // encaisse une commande « Prête », jamais avant. Jamais les commandes
         // livraison (voir counterFeed()) : elles suivent l'écran livraison.
-        Route::get('/{id}/counter', [MenuDashboard::class, 'counter'])->name('counter');
-        Route::get('/{id}/counter/feed', [MenuDashboard::class, 'counterFeed'])->name('counter.feed');
+        Route::get('/{id}/counter', [MenuDashboard::class, 'counter'])->name('counter')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':kitchen');
+        Route::get('/{id}/counter/feed', [MenuDashboard::class, 'counterFeed'])->name('counter.feed')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':kitchen');
         Route::post('/{id}/counter/orders/{orderId}/complete', [MenuDashboard::class, 'counterComplete'])
-            ->whereNumber(['id', 'orderId'])->name('counter.complete');
+            ->whereNumber(['id', 'orderId'])->name('counter.complete')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':kitchen');
 
         // Écran livraison : assigner un livreur (patron/gérant), puis
         // récupérée → livrée (le livreur assigné, ou le patron/gérant).
-        Route::get('/{id}/delivery', [MenuDashboard::class, 'delivery'])->name('delivery');
-        Route::get('/{id}/delivery/feed', [MenuDashboard::class, 'deliveryFeed'])->name('delivery.feed');
+        Route::get('/{id}/delivery', [MenuDashboard::class, 'delivery'])->name('delivery')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':delivery');
+        Route::get('/{id}/delivery/feed', [MenuDashboard::class, 'deliveryFeed'])->name('delivery.feed')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':delivery');
         Route::post('/{id}/delivery/orders/{orderId}/courier', [MenuDashboard::class, 'assignCourier'])
-            ->whereNumber(['id', 'orderId'])->name('delivery.assign');
+            ->whereNumber(['id', 'orderId'])->name('delivery.assign')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':delivery');
         Route::post('/{id}/delivery/orders/{orderId}/advance', [MenuDashboard::class, 'deliveryAdvance'])
-            ->whereNumber(['id', 'orderId'])->name('delivery.advance');
+            ->whereNumber(['id', 'orderId'])->name('delivery.advance')
+            ->middleware(\Modules\Tagtoa\App\Http\Middleware\RequireFeature::class.':delivery');
     });
 
     // LOYALTY

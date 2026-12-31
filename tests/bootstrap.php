@@ -54,6 +54,7 @@ require_once $base.'/Support/Api/ApiToken.php';
 require_once $base.'/Support/Pay/GatewayCredentialFields.php';
 require_once $base.'/Support/Money.php';
 require_once $base.'/Support/DashboardModules.php';
+require_once $base.'/Support/BusinessFeatures.php';
 require_once $base.'/Support/Pos/StaffAccess.php';
 require_once $base.'/Support/Pos/CatalogRef.php';
 require_once $base.'/Support/Catalog/Barcode.php';

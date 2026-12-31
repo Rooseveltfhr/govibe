@@ -110,9 +110,9 @@ class DashboardModules
                 // ces quatre écrans se résolvent donc sans numéro, comme la
                 // caisse sans numéro côté POS — voir routes/web.php.
                 ['label' => 'Commandes',  'icon' => 'fa-receipt',        'url' => '/tagtoa/menu/orders',   'sep' => 'Service'],
-                ['label' => 'Cuisine',    'icon' => 'fa-kitchen-set',    'url' => '/tagtoa/menu/kitchen'],
-                ['label' => 'Livraison',  'icon' => 'fa-motorcycle',     'url' => '/tagtoa/menu/delivery'],
-                ['label' => 'Tables',     'icon' => 'fa-chair',          'url' => '/tagtoa/menu/tables'],
+                ['label' => 'Cuisine',    'icon' => 'fa-kitchen-set',    'url' => '/tagtoa/menu/kitchen', 'feature' => 'kitchen'],
+                ['label' => 'Livraison',  'icon' => 'fa-motorcycle',     'url' => '/tagtoa/menu/delivery', 'feature' => 'delivery'],
+                ['label' => 'Tables',     'icon' => 'fa-chair',          'url' => '/tagtoa/menu/tables', 'feature' => 'tables'],
 
                 ['label' => 'Clients',       'icon' => 'fa-users',          'url' => '/tagtoa/customers', 'needs' => 'customers', 'alias' => true, 'sep' => 'Gens & résultats'],
                 // Réservations générales (prestations, créneaux) — pas
@@ -171,9 +171,9 @@ class DashboardModules
 
                 ['label' => 'Produits',       'icon' => 'fa-box',           'url' => '/tagtoa/pos/products',   'sep' => 'Catalogue'],
                 ['label' => 'Catégories',     'icon' => 'fa-folder-tree',   'url' => '/tagtoa/pos/categories'],
-                ['label' => 'Lots & péremption', 'icon' => 'fa-calendar-days', 'url' => '/tagtoa/pos/lots'],
+                ['label' => 'Lots & péremption', 'icon' => 'fa-calendar-days', 'url' => '/tagtoa/pos/lots', 'feature' => 'lots'],
                 ['label' => 'Inventaire',     'icon' => 'fa-boxes-stacked', 'url' => '/tagtoa/inventory',      'needs' => 'inventory'],
-                ['label' => 'Codes-barres',   'icon' => 'fa-barcode',       'url' => '/tagtoa/catalog/codes'],
+                ['label' => 'Codes-barres',   'icon' => 'fa-barcode',       'url' => '/tagtoa/catalog/codes', 'feature' => 'barcodes'],
 
                 ['label' => 'Clients',        'icon' => 'fa-users',         'url' => '/tagtoa/customers',      'needs' => 'customers', 'alias' => true, 'sep' => 'Gens & argent'],
                 ['label' => 'Paiements',      'icon' => 'fa-credit-card',   'url' => '/tagtoa/pay/methods',    'alias' => true],
@@ -449,9 +449,28 @@ class DashboardModules
             return [['label' => $meta['label'], 'icon' => $meta['icon'], 'url' => '/tagtoa/'.$key]];
         }
 
+        // Le métier du commerce décide aussi de ce qui se montre (voir BusinessFeatures) : lu UNE fois,
+        // et seulement si un écran du module en dépend.
+        $type = null;
+        $typeLu = false;
+
         return array_values(array_filter(
             $enfants,
-            fn ($c) => ! isset($c['needs']) || self::isEnabled($c['needs'])
+            function ($c) use (&$type, &$typeLu) {
+                if (isset($c['needs']) && ! self::isEnabled($c['needs'])) {
+                    return false;
+                }
+                if (isset($c['feature'])) {
+                    if (! $typeLu) {
+                        $type = BusinessFeatures::currentType();
+                        $typeLu = true;
+                    }
+
+                    return BusinessFeatures::allows($type, $c['feature']);
+                }
+
+                return true;
+            }
         ));
     }
 
